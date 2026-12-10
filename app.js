@@ -25,7 +25,7 @@ const SLOGANS=['今天「腎」下幾題？','「血」無止境。','「肌」�
  '不「藥」放棄。','「藥」不要再來一題？','「腸」保安康，也「腸」保及格。','「皮」一下，很開心。','大「膽」假設，小心求證。',
  '「膜」急，把選項看完。','「炎」重懷疑我讀過這題。','「鈣」念很重要。','「髓」時都能刷。','「痔」在必得。'];
 const sessionSlogan=SLOGANS[Math.floor(Math.random()*SLOGANS.length)];
-const STATUS=[['new','沒做過'],['wrong','做錯過'],['flagged','已標記'],['noted','有註記'],['figure','有附圖'],['bonus','送分／複選']];
+const STATUS=[['new','沒做過'],['wrong','做錯過'],['flagged','已標記'],['noted','有註記'],['figure','有附圖'],['bonus','送分／複選'],['outdated','⚠ 指引已變']];
 let questions=[],state=loadState(),session=null,timer=null,currentUser=null,firebase=null,touchStartX=0;
 let filters={years:new Set(),sessions:new Set(),subjects:new Set(),specialties:new Set(),statuses:new Set()};
 let settings={count:20,reveal:'instant',random:true,weak:false,timed:false};
@@ -97,7 +97,9 @@ const STATUS_TEST={
  flagged:q=>Boolean(state.flags[q.id]),
  noted:q=>Boolean(state.notes[q.id]),
  figure:q=>q.figures.length>0,
- bonus:q=>q.answer.length>1};
+ bonus:q=>q.answer.length>1,
+ // 106–109 年寫詳解時逐題判斷：照現行指引官方答案已不成立者，summary 開頭標 ⚠️（A5）
+ outdated:q=>/^⚠/.test(q.explanation?.summary||'')};
 function statusCtx(){return{attempted:new Set(state.attempts.map(a=>a.id))}}
 function statusPool(status){const ctx=statusCtx();return questions.filter(q=>Boolean(STATUS_TEST[status]&&STATUS_TEST[status](q,ctx)))}
 function filteredQuestions(){const ctx=statusCtx();const any=(set,v)=>!set.size||set.has(v);return questions.filter(q=>any(filters.years,q.year)&&any(filters.sessions,q.session)&&any(filters.subjects,q.subject)&&any(filters.specialties,q.specialty||'未分類')&&[...filters.statuses].every(s=>Boolean(STATUS_TEST[s]&&STATUS_TEST[s](q,ctx))))}
