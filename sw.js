@@ -1,4 +1,6 @@
-const CACHE = 'fc-quiz-v128';
+const CACHE = 'fc-quiz-v129';
+// 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
+const BOOKS = 'fc-books-v1';
 
 // 不會變動的資源 → cache-first
 // 2026-09-06：拿掉 vendor/pdf.min.mjs 與 pdf.worker.min.mjs。那是「Phase 0：FC 儲存與跳頁
@@ -6,7 +8,7 @@ const CACHE = 'fc-quiz-v128';
 // 卻讓每次安裝都先下載並常駐 1.7 MB。檔案留在 repo 裡，之後真的做 PDF 檢視器再掛回來。
 const IMMUTABLE = ['./icon.svg', './manifest.webmanifest', './fonts/noto-serif-tc-sub.woff2?v=2'];
 // 會改版的文件 → network-first（離線時才回快取）
-const DOCS = ['./', './index.html', './styles.css?v=35', './app.js?v=44', './fx.js?v=1', './handout.css?v=5', './learning-core.js?v=9', './config.js'];
+const DOCS = ['./', './index.html', './styles.css?v=35', './app.js?v=45', './books.js?v=1', './books.css?v=1', './fx.js?v=1', './handout.css?v=5', './learning-core.js?v=9', './config.js'];
 const DATA = ['./questions.json', './concepts.json'];
 
 // GitHub Pages 對所有檔案回 Cache-Control: max-age=600，所以 SW 的 fetch() 本身
@@ -31,7 +33,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== BOOKS).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -68,6 +70,18 @@ self.addEventListener('fetch', e => {
   // 固定資源：快取優先。
   if (IMMUTABLE_SET.has(url.pathname)) {
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)));
+    return;
+  }
+
+  // 教科書：打開一本才存。圖片快取優先；書的 JSON 先給快取、背景再更新（stale-while-revalidate）。
+  if (url.pathname.startsWith(abs('./books/'))) {
+    const isFig = url.pathname.includes('/books/figs/');
+    e.respondWith(caches.open(BOOKS).then(async c => {
+      const hit = await c.match(e.request);
+      const net = fetch(isFig ? e.request : revalidate(e.request)).then(res => { if (res.ok) c.put(e.request, res.clone()); return res; });
+      if (hit) { if (!isFig) net.catch(() => {}); return hit; }
+      return net;
+    }));
     return;
   }
 

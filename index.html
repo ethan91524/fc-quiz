@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101414"><title>科內考古</title>
-  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="preload" href="fonts/noto-serif-tc-sub.woff2?v=2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="styles.css?v=35"><link rel="stylesheet" href="handout.css?v=5">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="preload" href="fonts/noto-serif-tc-sub.woff2?v=2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="styles.css?v=35"><link rel="stylesheet" href="books.css?v=1"><link rel="stylesheet" href="handout.css?v=5">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要內容</a>
@@ -22,14 +22,14 @@
     </div>
   </div>
   <header class="bar">
-    <button class="brand" data-go-home><span class="mark">考</span><span class="who"><b>科內考古</b><small>110–115 · 醫學三至六</small></span></button>
+    <button class="brand" data-go-home><span class="mark">考</span><span class="who"><b>科內考古</b><small>106–115 · 醫學三至六</small></span></button>
     <div class="sp"></div>
-    <button class="pill on" data-go-home>練習</button><button class="pill" id="mockButton">模擬考</button><button class="pill" id="wrongButton">複習佇列</button><button class="pill" id="cardsButton">概念卡</button><button class="pill" id="analysisButton">分析</button><button class="pill" id="searchButton">⌕ 搜尋</button><button class="pill snd-toggle" id="soundButton" aria-pressed="false">♪ 音效關</button><button class="pill account-button" id="accountButton">訪客</button>
+    <button class="pill on" data-go-home>練習</button><button class="pill" id="mockButton">模擬考</button><button class="pill" id="wrongButton">複習佇列</button><button class="pill" id="cardsButton">概念卡</button><button class="pill" id="booksButton">讀書</button><button class="pill" id="analysisButton">分析</button><button class="pill" id="searchButton">⌕ 搜尋</button><button class="pill snd-toggle" id="soundButton" aria-pressed="false">♪ 音效關</button><button class="pill account-button" id="accountButton">訪客</button>
   </header>
   <main id="main">
     <section id="loadingView" class="center-state"><span class="lbl">題庫載入中</span><div class="big">考</div></section>
     <section id="homeView" class="view hidden cols">
-      <div class="main filters-main"><div class="hero" id="hero"><div class="hero-band"><div class="hero-name"><span class="hero-kicker">醫師二階 · 110–115 · 3,840 題</span><h1 class="hero-title">科內考古</h1><p class="hero-sub" id="heroLine">今天，往及格再近一點。</p></div><div class="hero-days"><span class="lbl">距離考試</span><div class="hero-num" id="heroDays">—</div><button class="hero-exam" id="heroExam">設定考試日期</button></div></div><svg class="hero-wave" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H170 l10 0 4 -10 5 20 5 -18 4 8 h10 H450 l10 0 4 -10 5 20 5 -18 4 8 h10 H730 l10 0 4 -10 5 20 5 -18 4 8 h10 H1010 l10 0 4 -10 5 20 5 -18 4 8 h10 H1200" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div class="hero-stats"><div><span class="lbl">已作答</span><b id="heroDone">0</b><small>／3,840</small></div><div><span class="lbl">正確率</span><b id="heroRate">—</b></div><div><span class="lbl">今日複習</span><b id="heroDue">0</b><small>題</small></div><div><span class="lbl">今日配額</span><b id="heroQuota">—</b><small>題</small></div></div><button class="hero-go" id="heroGo">開始今天的練習 →</button></div>
+      <div class="main filters-main"><div class="hero" id="hero"><div class="hero-band"><div class="hero-name"><span class="hero-kicker">醫師二階 · 106–115 · 6,400 題</span><h1 class="hero-title">科內考古</h1><p class="hero-sub" id="heroLine">今天，往及格再近一點。</p></div><div class="hero-days"><span class="lbl">距離考試</span><div class="hero-num" id="heroDays">—</div><button class="hero-exam" id="heroExam">設定考試日期</button></div></div><svg class="hero-wave" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H170 l10 0 4 -10 5 20 5 -18 4 8 h10 H450 l10 0 4 -10 5 20 5 -18 4 8 h10 H730 l10 0 4 -10 5 20 5 -18 4 8 h10 H1010 l10 0 4 -10 5 20 5 -18 4 8 h10 H1200" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div class="hero-stats"><div><span class="lbl">已作答</span><b id="heroDone">0</b><small>／6,400</small></div><div><span class="lbl">正確率</span><b id="heroRate">—</b></div><div><span class="lbl">今日複習</span><b id="heroDue">0</b><small>題</small></div><div><span class="lbl">今日配額</span><b id="heroQuota">—</b><small>題</small></div></div><button class="hero-go" id="heroGo">開始今天的練習 →</button></div>
         <div class="grp"><div class="ghead"><span class="lbl">考試年度</span><button class="act" data-select="years">全選 / 清除</button></div><div id="yearChips" class="chips"></div></div>
         <div class="grp"><div class="ghead"><span class="lbl">梯次</span><button class="act" data-select="sessions">全選 / 清除</button></div><div id="sessionChips" class="chips"></div></div>
         <div class="grp"><div class="ghead"><span class="lbl">考卷</span><button class="act" data-select="subjects">全選 / 清除</button></div><div id="subjectChips" class="chips"></div></div>
@@ -68,6 +68,7 @@
     <section id="analysisView" class="view hidden main"><div><span class="lbl">學習分析</span><div class="big">分析</div></div><div id="analysisContent"></div></section>
     <section id="mockView" class="view hidden main"><div class="mock-head"><div><span class="lbl">80 題 · 統一交卷 · 比照國考節奏</span><div class="big">模擬考</div></div><p class="tiny">選一份考卷，整卷 80 題一次做完再交卷。計時開始後可暫停。</p></div><div class="mock-filters"><span class="paper-tag">醫師 · 二階</span><label><span class="lbl">年度</span><select id="mockYear"></select></label><label><span class="lbl">梯次</span><select id="mockSession"></select></label><label><span class="lbl">考卷</span><select id="mockSubject"></select></label></div><div id="mockPapers" class="paper-list"></div></section>
     <section id="cardsView" class="view hidden main"><div class="mock-head"><div><span class="lbl" id="cardsCount">概念卡</span><div class="big">概念卡</div></div><p class="tiny">把常考的分類、準則、評分與對照表整理成一張張卡；每張都標了在題庫裡考過幾次，可以直接練那幾題。</p></div><div class="cards-bar"><label class="cards-search"><span class="lbl">搜尋</span><input id="cardSearch" type="search" placeholder="例如 休克、Wilson、Barthel"></label><div class="cards-sort"><span class="lbl">排序</span><div class="segs" id="cardSorts"></div></div><button id="cardQuiz" class="pill" aria-pressed="false">自測模式</button></div><div id="cardSpecChips" class="chips"></div><div id="cardsList" class="cards-list"></div></section>
+    <section id="booksView" class="view hidden bk-wrap"><aside class="bk-side"><div class="bk-sidehead"><span class="lbl">教科書</span><select id="bkBook" aria-label="選擇教科書"></select><div class="bk-hchips" id="bkHeat"></div></div><div class="bk-toc" id="bkToc"></div><button class="bk-btn bk-off" id="bkOffline">下載全部離線</button></aside><div class="bk-main" id="bkMain"></div><button class="bk-tocbtn" id="bkTocToggle" aria-label="目錄">目錄</button></section>
   </main>
 </div>
 
@@ -77,5 +78,5 @@
 <dialog id="examDateDialog"><div class="dialog-card"><button class="dialog-close" data-close>×</button><span class="lbl">倒數讀書計畫</span><h2>設定考試日期</h2><label>考試日期<input id="examDateInput" type="date"></label><button class="go" id="saveExamDate">儲存並重算</button><p class="tiny">未完成不會累積成欠債；每天依最新資料重算。</p></div></dialog>
 <dialog id="imageDialog" class="image-dialog"><button id="closeImage">×</button><img id="largeImage" alt="題目附圖放大檢視"></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=44"></script>
+<script type="module" src="app.js?v=45"></script>
 </body></html>
