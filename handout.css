@@ -162,3 +162,12 @@
 .approach dt{font-weight:700;color:var(--sig);white-space:nowrap}
 .approach dd{margin:0;color:var(--ink)}
 @media (min-width:760px){.ui .approach{grid-template-columns:64px 1fr;column-gap:16px}.ui .approach>.lbl{text-align:right;padding-right:12px;border-right:1px solid var(--hair);padding-top:4px}}
+
+/* 排版層次 B 雜誌式（2026-12-11 Ethan 選定） */
+.ui .card h3{font-size:25px;line-height:1.35;font-weight:900;margin-bottom:16px}
+.ui .card h3 em{font-size:13px;margin-top:6px}
+.ui .csec h4{font-size:12.5px;font-weight:800;letter-spacing:.14em;color:var(--muted);margin:0 0 8px}
+.ui .csec p,.ui .card .cbody,.ui .card .citems,.ui .card .cnote{font-size:16px;line-height:2;color:var(--ink2)}
+.ui .csec p{margin:0 0 16px}
+.ui .csec{padding-bottom:24px;margin-top:20px}
+.ui .csec b,.ui .card .cbody b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}

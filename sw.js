@@ -1,4 +1,4 @@
-const CACHE = 'fc-quiz-v133';
+const CACHE = 'fc-quiz-v134';
 // 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
 const BOOKS = 'fc-books-v1';
 
@@ -8,7 +8,7 @@ const BOOKS = 'fc-books-v1';
 // 卻讓每次安裝都先下載並常駐 1.7 MB。檔案留在 repo 裡，之後真的做 PDF 檢視器再掛回來。
 const IMMUTABLE = ['./icon.svg', './manifest.webmanifest', './fonts/noto-serif-tc-sub.woff2?v=2'];
 // 會改版的文件 → network-first（離線時才回快取）
-const DOCS = ['./', './index.html', './styles.css?v=35', './app.js?v=46', './books.js?v=1', './books.css?v=1', './fx.js?v=1', './handout.css?v=5', './learning-core.js?v=9', './config.js'];
+const DOCS = ['./', './index.html', './styles.css?v=35', './app.js?v=46', './books.js?v=1', './books.css?v=2', './fx.js?v=1', './handout.css?v=6', './learning-core.js?v=9', './config.js'];
 const DATA = ['./questions.json', './concepts.json'];
 
 // GitHub Pages 對所有檔案回 Cache-Control: max-age=600，所以 SW 的 fetch() 本身

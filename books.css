@@ -90,3 +90,15 @@
  .bk-main{font-size:15px;padding-bottom:90px}
 }
 @media(prefers-reduced-motion:reduce){.bk-tocitem,.bk-pop{animation:none}.bk-side{transition:none}}
+
+/* 排版層次 B 雜誌式（2026-12-11 Ethan 選定）：大標放大加粗、小標改灰色字距標籤、內文加大行距、粗體螢光底線 */
+.bk-main{font-size:16.5px;line-height:2;max-width:700px}
+.bk-head h2{font-size:clamp(28px,3.8vw,36px);line-height:1.25;font-weight:900;margin:10px 0 16px}
+.bk-intro{font-size:15.5px;line-height:1.9;color:var(--ink2)}
+.bk-sec{margin-top:56px}
+.bk-sec h3{font-size:26px;line-height:1.35;font-weight:900;margin:0 0 18px;padding-top:0;border-top:0}
+.bk-sec h4{font-size:13px;font-weight:800;letter-spacing:.14em;color:var(--muted);margin:30px 0 8px}
+.bk-sec p{margin:0 0 18px;color:var(--ink2)}
+.bk-sec p b,.bk-sec li b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}
+.bk-box{font-size:14.5px;line-height:1.8;margin:22px 0;padding:12px 16px}
+.bk-table{margin:22px 0 26px}
