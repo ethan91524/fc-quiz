@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hant" data-t="room">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101414"><title>科內考古</title>
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="preload" href="fonts/noto-serif-tc-sub.woff2?v=2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="styles.css?v=35"><link rel="stylesheet" href="books.css?v=1"><link rel="stylesheet" href="handout.css?v=5">
+<meta name="robots" content="noindex"><style id="pv">body{padding-top:84px}
+.bk-main{font-size:16.5px;line-height:2;max-width:700px}
+.bk-head h2{font-size:clamp(28px,3.8vw,36px);line-height:1.25;font-weight:900;margin:10px 0 16px}
+.bk-intro{font-size:15.5px;line-height:1.9;color:var(--ink2)}
+.bk-sec{margin-top:56px}
+.bk-sec h3{font-size:26px;line-height:1.35;font-weight:900;margin:0 0 18px;padding-top:0;border-top:0}
+.bk-sec h4{font-size:13px;font-weight:800;letter-spacing:.14em;color:var(--muted);margin:30px 0 8px}
+.bk-sec p{margin:0 0 18px;color:var(--ink2)}
+.bk-sec p b,.bk-sec li b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}
+.bk-box{font-size:14.5px;line-height:1.8;margin:22px 0;padding:12px 16px}
+.bk-table{margin:22px 0 26px}
+.ui .card h3{font-size:25px;line-height:1.35;font-weight:900;margin-bottom:16px}
+.ui .card h3 em{font-size:13px;margin-top:6px}
+.ui .csec h4{font-size:12.5px;font-weight:800;letter-spacing:.14em;color:var(--muted);margin:0 0 8px}
+.ui .csec p,.ui .card .cbody,.ui .card .citems,.ui .card .cnote{font-size:16px;line-height:2;color:var(--ink2)}
+.ui .csec p{margin:0 0 16px}
+.ui .csec{padding-bottom:24px;margin-top:20px}
+.ui .csec b,.ui .card .cbody b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}
+</style>
+</head>
+<body>
+<div id="pvbar" style="position:fixed;top:0;left:0;right:0;z-index:9999;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#111;color:#fff;font:700 13px/1.4 system-ui,sans-serif">
+<span>排版預覽 B 雜誌式（正式版沒改）</span>
+<button id="pvBook" style="font:inherit;padding:5px 10px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:#111">看教科書</button>
+<button id="pvCard" style="font:inherit;padding:5px 10px;border-radius:999px;border:0;cursor:pointer;background:#fff;color:#111">看概念卡</button>
+<a href="preview-a.html" style="color:#9cf">換看 A 講義式</a>
+</div>
+<script>
+(function(){
+ const wait=(f,ms=8000)=>new Promise(r=>{const t0=Date.now();(function p(){const v=f();if(v||Date.now()-t0>ms)return r(v);setTimeout(p,150)})()});
+ async function book(){(await wait(()=>document.getElementById('booksButton')))?.click();const h=await wait(()=>document.querySelector('.bk-sec h4'));if(h)h.scrollIntoView({block:'start'});(document.scrollingElement||document.documentElement).scrollTop-=100}
+ async function card(){(await wait(()=>document.getElementById('cardsButton')))?.click();const s=await wait(()=>document.querySelector('#cardsView .csec'));const c=s&&s.closest('.card');if(c){c.querySelector('[data-flip]')?.click();c.scrollIntoView({block:'start'});(document.scrollingElement||document.documentElement).scrollTop-=90}}
+ document.getElementById('pvBook').onclick=book;document.getElementById('pvCard').onclick=card;
+ window.addEventListener('load',async()=>{await wait(()=>{const h=document.getElementById('homeView');return h&&!h.classList.contains('hidden')&&document.querySelector('[data-go-home]')});setTimeout(()=>(location.hash==='#card'?card:book)(),900)});
+})();
+</script>
+
+<a class="skip" href="#main">跳到主要內容</a>
+<div class="app ui" data-t="room">
+  <div class="switch" role="group" aria-label="切換主題">
+    <button class="theme-toggle" id="themeToggle" aria-expanded="false" aria-controls="themeMenu"><span class="sw" id="themeSwatch"></span><span class="lbl">主題</span><b id="themeName">判讀室</b><i aria-hidden="true">▾</i></button>
+    <div class="theme-menu" id="themeMenu" hidden>
+    <button data-set="room"><span class="sw" style="background:#101414;border-color:#4ecdc4"></span>判讀室</button>
+    <button data-set="day"><span class="sw" style="background:#faf9f6;border-color:#0e6b6b"></span>日間</button>
+    <button data-set="paper"><span class="sw" style="background:#fbf8f1;border-color:#8a6d3b"></span>考卷紙</button>
+    <button data-set="night"><span class="sw" style="background:#1a1a13;border-color:#e0a838"></span>深夜自習</button>
+    <button data-set="lab"><span class="sw" style="background:#f7f9f7;border-color:#2f6b4a"></span>檢驗報告</button>
+    <button data-set="ink"><span class="sw" style="background:#f9f9f7;border-color:#111"></span>墨水屏</button>
+    <button data-set="or"><span class="sw" style="background:#f3f8f6;border-color:#3f7d6a"></span>手術房綠</button>
+    <button data-set="term"><span class="sw" style="background:#0b0f0d;border-color:#4ade80"></span>終端機</button>
+    </div>
+  </div>
+  <header class="bar">
+    <button class="brand" data-go-home><span class="mark">考</span><span class="who"><b>科內考古</b><small>106–115 · 醫學三至六</small></span></button>
+    <div class="sp"></div>
+    <button class="pill on" data-go-home>練習</button><button class="pill" id="mockButton">模擬考</button><button class="pill" id="wrongButton">複習佇列</button><button class="pill" id="cardsButton">概念卡</button><button class="pill" id="booksButton">讀書</button><button class="pill" id="analysisButton">分析</button><button class="pill" id="searchButton">⌕ 搜尋</button><button class="pill snd-toggle" id="soundButton" aria-pressed="false">♪ 音效關</button><button class="pill account-button" id="accountButton">訪客</button>
+  </header>
+  <main id="main">
+    <section id="loadingView" class="center-state"><span class="lbl">題庫載入中</span><div class="big">考</div></section>
+    <section id="homeView" class="view hidden cols">
+      <div class="main filters-main"><div class="hero" id="hero"><div class="hero-band"><div class="hero-name"><span class="hero-kicker">醫師二階 · 106–115 · 6,400 題</span><h1 class="hero-title">科內考古</h1><p class="hero-sub" id="heroLine">今天，往及格再近一點。</p></div><div class="hero-days"><span class="lbl">距離考試</span><div class="hero-num" id="heroDays">—</div><button class="hero-exam" id="heroExam">設定考試日期</button></div></div><svg class="hero-wave" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H170 l10 0 4 -10 5 20 5 -18 4 8 h10 H450 l10 0 4 -10 5 20 5 -18 4 8 h10 H730 l10 0 4 -10 5 20 5 -18 4 8 h10 H1010 l10 0 4 -10 5 20 5 -18 4 8 h10 H1200" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div class="hero-stats"><div><span class="lbl">已作答</span><b id="heroDone">0</b><small>／6,400</small></div><div><span class="lbl">正確率</span><b id="heroRate">—</b></div><div><span class="lbl">今日複習</span><b id="heroDue">0</b><small>題</small></div><div><span class="lbl">今日配額</span><b id="heroQuota">—</b><small>題</small></div></div><button class="hero-go" id="heroGo">開始今天的練習 →</button></div>
+        <div class="grp"><div class="ghead"><span class="lbl">考試年度</span><button class="act" data-select="years">全選 / 清除</button></div><div id="yearChips" class="chips"></div></div>
+        <div class="grp"><div class="ghead"><span class="lbl">梯次</span><button class="act" data-select="sessions">全選 / 清除</button></div><div id="sessionChips" class="chips"></div></div>
+        <div class="grp"><div class="ghead"><span class="lbl">考卷</span><button class="act" data-select="subjects">全選 / 清除</button></div><div id="subjectChips" class="chips"></div></div>
+        <div class="grp"><div class="ghead"><span class="lbl">科別 · 次專科</span><button class="act" data-select="specialties">全選 / 清除</button></div><div id="specialtyChips" class="chips"></div></div>
+        <div class="grp"><div class="ghead"><span class="lbl">狀態</span><span class="act">可複選</span></div><div id="statusChips" class="chips"></div></div>
+        <aside class="install-note" id="installNote"><b>建議加入主畫面</b><span class="tiny">iPad Safari 點「分享」→「加入主畫面」，離線使用更穩定；iOS 長期未使用仍可能清除網站資料。</span><button aria-label="關閉">×</button></aside>
+      </div>
+      <aside class="side">
+        <div class="count"><span class="lbl">符合題數</span><div class="big" id="matchCount">0</div>
+<p class="empty-hint" id="emptyHint" hidden></p></div>
+        <div class="grp"><span class="lbl">這一回要做幾題</span><div class="segs" id="quickCounts"></div><input id="countSlider" class="slider" type="range" min="1" value="20"><div class="tiny split"><span>指定題數</span><b id="countLabel" class="mono">20 題</b></div></div>
+        <div class="grp"><span class="lbl">答案顯示方式</span><div class="radios"><button data-reveal="instant"><i></i><span>寫一題看一題<small>作答後立即核對</small></span></button><button data-reveal="end"><i></i><span>全部寫完再看<small>可修改，交卷後一批改</small></span></button></div></div>
+        <div class="grp"><span class="lbl">出題方式</span><button class="toggle" data-setting="random"><span>隨機題目順序<small>重整不會換題</small></span><b></b></button><button class="toggle" data-setting="weak"><span>優先出弱點科別<small>正確率低的多抽</small></span><b></b></button><button class="toggle" data-setting="timed"><span>每題限時 90 秒<small>比照國考節奏</small></span><b></b></button></div>
+        <div class="grp"><span class="lbl">開始前確認</span><div class="sumtbl" id="setupSummary"></div></div>
+        <button class="go" id="startButton">開始這次練習 →</button>
+        <div class="keys"><b>A</b>–<b>E</b> 作答　<b>←</b> <b>→</b> 切題　<b>F</b> 標記　<b>Space</b> 下一題</div>
+        <div class="grp"><div class="ghead"><span class="lbl">距離考試</span><button class="act" id="examDateButton">設定日期</button></div><div class="count compact"><div class="big" id="countdownDays">—</div><div class="tiny" id="countdownCopy">設定日期後自動安排每日進度</div></div></div>
+        <div class="grp"><span class="lbl">今天的配額</span><div class="plan" id="homePlan"></div><button class="go compact-go" id="startPlanButton">開始今天的配額 →</button></div>
+        <div class="grp"><span class="lbl">今日複習佇列</span><div class="srs hit" id="srsQueue"></div><button class="btn full" id="startReviewButton">開始到期複習</button><p class="tiny">以裝置本地日期判斷；答對前進 1→3→7→21 天，答錯回到 1 天。</p></div>
+      </aside>
+    </section>
+
+    <section id="quizView" class="view hidden">
+      <div class="bar quizbar"><button class="pill" id="exitQuiz">← 結束</button><div class="who"><b id="quizTitle">練習</b><small id="quizSubtitle"></small></div><div class="sp"></div><span class="pill mono" id="timer">00:00</span><span class="pill mono" id="questionTimer">本題 0:00</span><button class="pill on" id="submitButton">交卷</button></div>
+      <div class="quiz">
+        <nav class="qnav" id="qnav"><div class="qnav-head"><div><span class="lbl">作答進度</span><div id="progressText" class="progress-number">0 / 0</div></div><button class="qnav-toggle" id="qnavToggle" aria-expanded="true">收合</button></div><div id="qgrid" class="qgrid"></div><div class="legend"><span><b style="background:var(--sig)"></b>已答</span><span><b style="background:var(--flag)"></b>標記</span><span><b style="background:var(--hair)"></b>未答</span></div></nav>
+        <article class="main" id="questionCard">
+          <div class="tags"><span class="tag mono" id="questionNumber"></span><span class="tag s hidden" id="specialtyTag"></span><span class="tag w hidden" id="figureTag">含圖題</span><div class="sp"></div><button class="tag" id="flagButton">⚑ 稍後再看</button><span class="qlv" id="quickLevels" role="group" aria-label="重要程度"><button class="tag lv" data-qlevel="red" aria-pressed="false" title="完全不會，考前一定回來"><i></i>要命</button><button class="tag lv" data-qlevel="yellow" aria-pressed="false" title="記得但不確定"><i></i>沒把握</button><button class="tag lv" data-qlevel="green" aria-pressed="false" title="只是補一句備忘"><i></i>小提醒</button></span><button class="tag" id="noteButton">✎ 加註記</button></div>
+          <div class="stem" id="questionStem"></div><div id="questionFigures" class="figures"></div><fieldset id="options" class="opts"><legend class="sr-only">請選擇答案</legend></fieldset><section id="feedback" class="feedback hidden"></section>
+          <div class="qbar"><button class="btn" id="prevButton">← 上一題</button><div class="sp"></div><button class="btn solid" id="nextButton">下一題 →</button></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="resultView" class="view hidden main"><div class="tags"><span class="tag s">作答完成</span></div><div class="count"><span class="lbl">本次成績</span><div class="score-wrap"><svg class="score-dial" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="52" class="arc" id="scoreArc"/></svg><div class="big" id="scoreNumber">0</div><span class="pass-stamp" id="passStamp">過 60</span></div><h1 id="scoreTitle"></h1><p id="scoreSummary" class="tiny"></p></div><div id="resultStats" class="heat"></div><div id="specBars" class="spec-bars"></div><div class="qbar"><button class="btn" data-go-home>回選範圍</button><button class="btn solid" id="reviewButton">逐題檢討</button></div></section>
+    <section id="analysisView" class="view hidden main"><div><span class="lbl">學習分析</span><div class="big">分析</div></div><div id="analysisContent"></div></section>
+    <section id="mockView" class="view hidden main"><div class="mock-head"><div><span class="lbl">80 題 · 統一交卷 · 比照國考節奏</span><div class="big">模擬考</div></div><p class="tiny">選一份考卷，整卷 80 題一次做完再交卷。計時開始後可暫停。</p></div><div class="mock-filters"><span class="paper-tag">醫師 · 二階</span><label><span class="lbl">年度</span><select id="mockYear"></select></label><label><span class="lbl">梯次</span><select id="mockSession"></select></label><label><span class="lbl">考卷</span><select id="mockSubject"></select></label></div><div id="mockPapers" class="paper-list"></div></section>
+    <section id="cardsView" class="view hidden main"><div class="mock-head"><div><span class="lbl" id="cardsCount">概念卡</span><div class="big">概念卡</div></div><p class="tiny">把常考的分類、準則、評分與對照表整理成一張張卡；每張都標了在題庫裡考過幾次，可以直接練那幾題。</p></div><div class="cards-bar"><label class="cards-search"><span class="lbl">搜尋</span><input id="cardSearch" type="search" placeholder="例如 休克、Wilson、Barthel"></label><div class="cards-sort"><span class="lbl">排序</span><div class="segs" id="cardSorts"></div></div><button id="cardQuiz" class="pill" aria-pressed="false">自測模式</button></div><div id="cardSpecChips" class="chips"></div><div id="cardsList" class="cards-list"></div></section>
+    <section id="booksView" class="view hidden bk-wrap"><aside class="bk-side"><div class="bk-sidehead"><span class="lbl">教科書</span><select id="bkBook" aria-label="選擇教科書"></select><div class="bk-hchips" id="bkHeat"></div></div><div class="bk-toc" id="bkToc"></div><button class="bk-btn bk-off" id="bkOffline">下載全部離線</button></aside><div class="bk-main" id="bkMain"></div><button class="bk-tocbtn" id="bkTocToggle" aria-label="目錄">目錄</button></section>
+  </main>
+</div>
+
+<dialog id="searchDialog"><div class="dialog-card"><button class="dialog-close" data-close>×</button><span class="lbl">全文搜尋</span><h2>搜尋題庫</h2><input id="searchInput" type="search" placeholder="例如 Monteggia、whirl sign、膝胸位" autocomplete="off"><label class="search-scope"><input id="searchInExpl" type="checkbox" checked><span>連詳解一起找<small>詳解裡有機制、口訣與鑑別點，常常比題幹更好找</small></span></label><div id="searchResults" class="link"></div></div></dialog>
+<dialog id="noteDialog"><div class="dialog-card"><button class="dialog-close" data-close>×</button><span class="lbl">每題註記</span><h2 id="noteTitle">我的筆記</h2><div class="note-levels"><span class="lbl">重要程度</span><div class="lvrow"><button data-level="red" aria-pressed="false"><i></i><span>要命<small>完全不會，考前一定回來</small></span></button><button data-level="yellow" aria-pressed="true"><i></i><span>沒把握<small>記得但不確定</small></span></button><button data-level="green" aria-pressed="false"><i></i><span>小提醒<small>只是補一句備忘</small></span></button></div></div><textarea id="noteText" rows="7" placeholder="寫下易混淆處、口訣或複習提醒…"></textarea><button class="go" id="saveNote">儲存註記</button></div></dialog>
+<dialog id="accountDialog"><div class="dialog-card"><button class="dialog-close" data-close>×</button><span class="lbl">跨裝置同步</span><h2>登入學習帳號</h2><div id="firebaseNotice" class="ref"></div><button class="go signin-btn" id="googleButton"><svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><path fill="#4285F4" d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.5h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.6z"/><path fill="#34A853" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.3A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.9 10.7a5.4 5.4 0 0 1 0-3.4V5H.9a9 9 0 0 0 0 8l3-2.3z"/><path fill="#EA4335" d="M9 3.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 .9 5l3 2.3C4.6 5.2 6.6 3.6 9 3.6z"/></svg>使用 Google 登入</button><button class="btn full signin-btn" id="appleButton"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="M11.2 8.5c0-1.7 1.4-2.5 1.5-2.6-.8-1.2-2.1-1.3-2.5-1.3-1.1-.1-2.1.6-2.6.6-.5 0-1.4-.6-2.3-.6-1.2 0-2.3.7-2.9 1.8-1.2 2.1-.3 5.3.9 7 .6.8 1.3 1.8 2.2 1.7.9 0 1.2-.6 2.3-.6s1.4.6 2.3.5c1 0 1.6-.8 2.2-1.7.7-1 1-1.9 1-2-.1 0-1.9-.7-1.9-2.8zM9.6 3.3c.5-.6.8-1.4.7-2.3-.7 0-1.6.5-2.1 1.1-.5.5-.9 1.4-.7 2.2.8.1 1.6-.4 2.1-1z"/></svg>使用 Apple 登入</button><button class="btn full hidden" id="signOutButton">登出</button><p id="authMessage"></p><div class="backup-zone"><span class="lbl">備份與還原</span><p class="tiny">紀錄存在這台裝置的瀏覽器裡；iOS 長期未使用可能會清掉網站資料，換裝置或重灌前先匯出一份。匯入採合併，不會蓋掉現有紀錄。</p><div class="backup-row"><button class="btn" id="exportButton">匯出備份檔</button><label class="btn" for="importInput">匯入備份檔</label><input id="importInput" type="file" accept="application/json,.json" hidden></div></div><div class="danger-zone"><span class="lbl">重設資料</span><p class="tiny">清除所有作答紀錄、錯題本、複習進度與模擬考成績。測試期間的資料可以用這個清乾淨。<b>此動作無法復原。</b></p><button class="btn full danger" id="resetStatsButton">重設所有統計資料</button></div></div></dialog>
+<dialog id="examDateDialog"><div class="dialog-card"><button class="dialog-close" data-close>×</button><span class="lbl">倒數讀書計畫</span><h2>設定考試日期</h2><label>考試日期<input id="examDateInput" type="date"></label><button class="go" id="saveExamDate">儲存並重算</button><p class="tiny">未完成不會累積成欠債；每天依最新資料重算。</p></div></dialog>
+<dialog id="imageDialog" class="image-dialog"><button id="closeImage">×</button><img id="largeImage" alt="題目附圖放大檢視"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js?v=46"></script>
+</body></html>

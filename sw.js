@@ -1,4 +1,4 @@
-const CACHE = 'fc-quiz-v132';
+const CACHE = 'fc-quiz-v133';
 // 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
 const BOOKS = 'fc-books-v1';
 
@@ -42,6 +42,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  // 排版預覽頁不進快取（2026-12-11）
+  if (/\/preview-[^/]*$/.test(url.pathname)) return;
 
   const isDoc = e.request.mode === 'navigate' || DOCS_SET.has(url.pathname);
 
