@@ -221,3 +221,14 @@ dialog{border:0;padding:0;background:transparent;color:var(--ink);max-width:min(
 .csec p{margin:4px 0;font-size:12.5px;line-height:1.75;color:var(--ink2)}
 .csec .ctable thead th:first-child{background:var(--rule);border-color:var(--hair)}
 .cbox{margin:6px 0 2px;padding:7px 10px;border-left:3px solid var(--sig);background:var(--panel);font-size:12.5px;line-height:1.7;color:var(--ink2)}
+
+/* 答題頁直接標重要程度（v132） */
+.qlv{display:inline-flex;gap:4px}
+.qlv .lv{display:inline-flex;align-items:center;gap:5px;cursor:pointer;transition:background .18s cubic-bezier(.2,.8,.2,1),border-color .18s cubic-bezier(.2,.8,.2,1),color .18s}
+.qlv .lv i{width:8px;height:8px;border-radius:50%;flex:none;opacity:.55}
+.qlv [data-qlevel=red] i{background:var(--no)}.qlv [data-qlevel=yellow] i{background:var(--flag)}.qlv [data-qlevel=green] i{background:var(--ok)}
+.qlv .lv[aria-pressed=true] i{opacity:1}
+.qlv [data-qlevel=red][aria-pressed=true]{border-color:var(--no);background:var(--nos);color:var(--ink)}
+.qlv [data-qlevel=yellow][aria-pressed=true]{border-color:var(--flag);background:var(--flags);color:var(--ink)}
+.qlv [data-qlevel=green][aria-pressed=true]{border-color:var(--ok);background:var(--oks);color:var(--ink)}
+@media (max-width:560px){.qlv .lv{padding-left:7px;padding-right:7px}}
