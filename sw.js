@@ -1,4 +1,4 @@
-const CACHE = 'fc-quiz-v129';
+const CACHE = 'fc-quiz-v130';
 // 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
 const BOOKS = 'fc-books-v1';
 
