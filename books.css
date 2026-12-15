@@ -111,3 +111,26 @@ mark.bk-hl{color:inherit;border-radius:3px;padding:.05em 0;cursor:pointer;-webki
 .bk-hlbar button.last{border-color:var(--ink,#fff)}
 .bk-hlbar .hl-y{background:#ffd600}.bk-hlbar .hl-g{background:#46d778}.bk-hlbar .hl-p{background:#ff64a0}.bk-hlbar .hl-b{background:#50a5ff}
 .bk-hlbar .hl-del{width:auto;border-radius:999px;padding:0 12px;background:transparent;color:var(--ink,#fff);font-size:13px}
+
+/* 匯出這章 PDF（2026-12-15）：只在 body.bk-printing 列印時生效 */
+@media print{
+  @page{size:A4;margin:16mm 22mm 18mm 16mm}
+  body.bk-printing{background:#fff!important;padding:0!important}
+  html:has(body.bk-printing){background:#fff!important}
+  body.bk-printing .app,body.bk-printing main{display:block!important;margin:0!important;padding:0!important}
+  body.bk-printing #booksView{opacity:1!important;animation:none!important;transform:none!important}
+  body.bk-printing>*:not(.app),body.bk-printing .app>*:not(main),body.bk-printing main>*:not(#booksView),body.bk-printing #booksView>*:not(.bk-main){display:none!important}
+  body.bk-printing #booksView,body.bk-printing .bk-main{display:block!important;margin:0!important;padding:0!important;max-width:none!important;width:auto!important;overflow:visible!important;height:auto!important}
+  body.bk-printing .bk-main{--ink:#111;--ink2:#2a2a2a;--muted:#666;--paper:#fff;--panel:#f6f6f4;--hair:#ddd;--rule:#ccc;--line:#ccc;color:#2a2a2a;background:#fff;font-size:11.5pt;line-height:1.85}
+  body.bk-printing .bk-main *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-shadow:none!important;animation:none!important;transition:none!important}
+  body.bk-printing .bk-secnav,body.bk-printing .bk-qids,body.bk-printing .bk-pager,body.bk-printing .bk-btn,body.bk-printing .bk-hlbar,body.bk-printing .bk-pop,body.bk-printing .bk-flips,body.bk-printing .bk-sec:has(.bk-flips),body.bk-printing .bk-refs{display:none!important}
+  body.bk-printing .bk-q i{display:none}
+  body.bk-printing .bk-q,body.bk-printing .bk-g{background:none!important;border:0!important;padding:0!important;color:inherit!important;font:inherit!important}
+  body.bk-printing .bk-head h2{font-size:22pt}
+  body.bk-printing .bk-sec{margin-top:26pt;break-inside:auto}
+  body.bk-printing .bk-sec h3{font-size:16pt;break-after:avoid}
+  body.bk-printing .bk-sec h4{break-after:avoid}
+  body.bk-printing .bk-fig,body.bk-printing .bk-box,body.bk-printing tr{break-inside:avoid}
+  body.bk-printing .bk-fig img{max-height:110mm;width:auto;max-width:100%}
+  body.bk-printing .bk-credit{font-size:8pt;color:#888}
+}

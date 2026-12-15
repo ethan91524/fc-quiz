@@ -110,7 +110,7 @@ function renderMain() {
   savePos();
   $('#bkMain').innerHTML = `
     <header class="bk-head"><span class="lbl">${esc(book.title)}・第 ${ch + 1} 章・${esc(c.part)}</span><h2>${esc(c.title)}</h2>
-      <div class="bk-meta"><span class="bk-heat ${m.heat}"><i class="bk-dot ${m.heat}"></i>${HEAT[m.heat][1]}</span>${m.qcount ? `<span>相關考題 ${m.qcount} 題</span><button class="bk-btn" data-practice="ch">練這章的題 →</button>` : ''}</div></header>
+      <div class="bk-meta"><span class="bk-heat ${m.heat}"><i class="bk-dot ${m.heat}"></i>${HEAT[m.heat][1]}</span><button class="bk-btn bk-export" data-export>匯出這章 PDF</button>${m.qcount ? `<span>相關考題 ${m.qcount} 題</span><button class="bk-btn" data-practice="ch">練這章的題 →</button>` : ''}</div></header>
     ${c.intro ? `<p class="bk-intro bk-hlroot">${inline(c.intro)}</p>` : ''}
     ${c.summary?.length ? `<details class="bk-sum bk-hlroot" open><summary>本章速記（${c.summary.length} 條）</summary><ol>${c.summary.map(s => `<li>${inline(s)}</li>`).join('')}</ol></details>` : ''}
     <nav class="bk-secnav">${c.sections.map((s, i) => `<a href="#bk-s${i}"><i class="bk-dot ${s.heat}"></i>${esc(s.title)}</a>`).join('')}</nav>
@@ -161,6 +161,7 @@ function onClick(e) {
     const ids = t.dataset.practice === 'ch' ? [...new Set(c.sections.flatMap(s => s.qids))] : c.sections[+t.dataset.practice].qids;
     return ctx.openQuestions(ids, `${book.title}・${c.title}`);
   }
+  if (t.dataset.export !== undefined) return exportChapter();
   if (t.classList.contains('bk-flip')) return t.classList.toggle('on');
   if (t.id === 'bkTocToggle') return $('#booksView').classList.toggle('toc-open');
 }
@@ -298,4 +299,23 @@ function paintHL() {
       mid.replaceWith(m); m.appendChild(mid);
     }
   });
+}
+
+// ---------- 匯出這章 PDF（2026-12-15）：走瀏覽器列印；iPad 上「分享 → 列印 → 再分享到 GoodNotes」 ----------
+// 列印時只留本章內文、改白底黑字、展開所有收合區塊、色點與螢光筆照印；檔名＝顏色＋書名＋章名。
+const HEAT_EMOJI = {red: '🔴', purple: '🟣', yellow: '🟡', green: '🟢', none: ''};
+function exportChapter() {
+  const c = book.chapters[ch], m = meta().chapters[ch];
+  const closed = [...document.querySelectorAll('#bkMain details:not([open])')];
+  const oldTitle = document.title;
+  closeHLBar(); closePop();
+  closed.forEach(d => d.open = true);
+  document.title = `${HEAT_EMOJI[m.heat]}${book.title} ${String(ch + 1).padStart(2, '0')} ${c.title}`.trim();
+  document.body.classList.add('bk-printing');
+  const done = () => {
+    document.body.classList.remove('bk-printing'); document.title = oldTitle;
+    closed.forEach(d => d.open = false); removeEventListener('afterprint', done);
+  };
+  addEventListener('afterprint', done);
+  setTimeout(() => window.print(), 50);
 }
