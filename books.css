@@ -117,7 +117,7 @@ mark.bk-hl{color:inherit;border-radius:3px;padding:.05em 0;cursor:pointer;-webki
   @page{size:A4;margin:16mm 22mm 18mm 16mm}
   body.bk-printing{background:#fff!important;padding:0!important}
   html:has(body.bk-printing){background:#fff!important}
-  body.bk-printing .app,body.bk-printing main{display:block!important;margin:0!important;padding:0!important}
+  body.bk-printing .app,body.bk-printing main,body.bk-printing #booksView,body.bk-printing .bk-main{display:block!important;margin:0!important;padding:0!important;border:0!important;outline:0!important;box-shadow:none!important;max-width:none!important;background:#fff!important}
   body.bk-printing #booksView{opacity:1!important;animation:none!important;transform:none!important}
   body.bk-printing>*:not(.app),body.bk-printing .app>*:not(main),body.bk-printing main>*:not(#booksView),body.bk-printing #booksView>*:not(.bk-main){display:none!important}
   body.bk-printing #booksView,body.bk-printing .bk-main{display:block!important;margin:0!important;padding:0!important;max-width:none!important;width:auto!important;overflow:visible!important;height:auto!important}
