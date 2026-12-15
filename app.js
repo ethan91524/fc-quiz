@@ -1,6 +1,6 @@
 import { firebaseConfig, firebaseEnabled } from './config.js';
 import * as fx from './fx.js?v=1';
-import {initBooks} from './books.js?v=3';
+import {initBooks} from './books.js?v=4';
 import {addLocalDays,buildDailyPlan,classifyQuestion,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=9';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY='fc-quiz-state-v2',SESSION_KEY='fc-quiz-session-v2',THEME_KEY='fc-quiz-theme';

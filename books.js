@@ -17,6 +17,7 @@ export function initBooks(c) {
   $('#bkBook').onchange = e => loadBook(e.target.value, 0);
   $('#bkOffline').onclick = downloadAll;
   initHL();
+  bootExport();
 }
 
 async function getJSON(url) {
@@ -301,21 +302,63 @@ function paintHL() {
   });
 }
 
-// ---------- 匯出這章 PDF（2026-12-15）：走瀏覽器列印；iPad 上「分享 → 列印 → 再分享到 GoodNotes」 ----------
-// 列印時只留本章內文、改白底黑字、展開所有收合區塊、色點與螢光筆照印；檔名＝顏色＋書名＋章名。
+// ---------- 匯出這章 PDF（2026-12-15 v2）----------
+// 流程：按「匯出」→ 頂端出現進度條、先把本章圖片全部載完 → 變成「存成 PDF」按鈕，
+// 使用者再按一次才呼叫 print()（iOS Safari 只接受在點擊當下呼叫列印，不能等完圖再自動叫）。
+// 主畫面 App（standalone）模式 iOS 不支援列印 → 改用 Safari 開 ?bkexport=書&ch=章。
 const HEAT_EMOJI = {red: '🔴', purple: '🟣', yellow: '🟡', green: '🟢', none: ''};
+let pbar = null, pclosed = [], ptitle = '';
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function exportChapter() {
+  if (standalone()) {
+    const u = new URL(location.href); u.search = ''; u.hash = '';
+    u.searchParams.set('bkexport', book.name); u.searchParams.set('ch', ch);
+    window.open(u.href, '_blank');
+    return ctx.toast('主畫面模式不能列印，已改用 Safari 打開這章');
+  }
+  enterPrintMode();
+}
+async function enterPrintMode() {
+  if (pbar) return;
   const c = book.chapters[ch], m = meta().chapters[ch];
-  const closed = [...document.querySelectorAll('#bkMain details:not([open])')];
-  const oldTitle = document.title;
   closeHLBar(); closePop();
-  closed.forEach(d => d.open = true);
+  pclosed = [...document.querySelectorAll('#bkMain details:not([open])')]; pclosed.forEach(d => d.open = true);
+  ptitle = document.title;
   document.title = `${HEAT_EMOJI[m.heat]}${book.title} ${String(ch + 1).padStart(2, '0')} ${c.title}`.trim();
   document.body.classList.add('bk-printing');
-  const done = () => {
-    document.body.classList.remove('bk-printing'); document.title = oldTitle;
-    closed.forEach(d => d.open = false); removeEventListener('afterprint', done);
+  pbar = document.createElement('div'); pbar.className = 'bk-printbar';
+  pbar.innerHTML = `<div class="bk-pmsg">正在準備 PDF…</div><div class="bk-pprog"><i></i></div><div class="bk-pbtns"><button class="bk-pgo" disabled>存成 PDF</button><button class="bk-pcancel">取消</button></div><small>按「存成 PDF」→ 右上角分享 → 選 GoodNotes</small>`;
+  document.body.appendChild(pbar); scrollTo(0, 0);
+  pbar.querySelector('.bk-pcancel').onclick = exitPrintMode;
+  pbar.querySelector('.bk-pgo').onclick = () => window.print();
+  addEventListener('afterprint', exitPrintMode);
+  const imgs = [...document.querySelectorAll('#bkMain .bk-fig:not(.miss) img')];
+  let done = 0;
+  const tick = () => {
+    if (!pbar) return;
+    pbar.querySelector('.bk-pprog i').style.width = (imgs.length ? done / imgs.length * 100 : 100) + '%';
+    pbar.querySelector('.bk-pmsg').textContent = done < imgs.length ? `正在準備 PDF…（圖 ${done}/${imgs.length}）` : '✓ 準備好了';
   };
-  addEventListener('afterprint', done);
-  setTimeout(() => window.print(), 50);
+  tick();
+  await Promise.all(imgs.map(img => {
+    img.loading = 'eager';
+    const p = img.complete ? Promise.resolve() : new Promise(r => { img.addEventListener('load', r, {once: true}); img.addEventListener('error', r, {once: true}); setTimeout(r, 20000); });
+    return p.then(() => { done++; tick(); });
+  }));
+  if (!pbar) return;
+  tick(); const go = pbar.querySelector('.bk-pgo'); go.disabled = false; go.classList.add('ready');
+}
+function exitPrintMode() {
+  removeEventListener('afterprint', exitPrintMode);
+  pbar?.remove(); pbar = null;
+  if (!document.body.classList.contains('bk-printing')) return;
+  document.body.classList.remove('bk-printing'); document.title = ptitle;
+  pclosed.forEach(d => d.open = false); pclosed = [];
+}
+// Safari 用 ?bkexport= 打開時：直接跳到那章並進入準備畫面
+function bootExport() {
+  const q = new URLSearchParams(location.search), name = q.get('bkexport'); if (!name) return;
+  try { localStorage.setItem(POS_KEY, JSON.stringify({book: name, ch: +q.get('ch') || 0})); } catch {}
+  history.replaceState(null, '', location.pathname);
+  setTimeout(async () => { book = null; await openBooks(); if (book) enterPrintMode(); }, 1200);
 }
