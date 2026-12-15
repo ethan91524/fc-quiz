@@ -16,6 +16,7 @@ export function initBooks(c) {
   $('#booksView').addEventListener('click', onClick);
   $('#bkBook').onchange = e => loadBook(e.target.value, 0);
   $('#bkOffline').onclick = downloadAll;
+  initHL();
 }
 
 async function getJSON(url) {
@@ -110,10 +111,10 @@ function renderMain() {
   $('#bkMain').innerHTML = `
     <header class="bk-head"><span class="lbl">${esc(book.title)}・第 ${ch + 1} 章・${esc(c.part)}</span><h2>${esc(c.title)}</h2>
       <div class="bk-meta"><span class="bk-heat ${m.heat}"><i class="bk-dot ${m.heat}"></i>${HEAT[m.heat][1]}</span>${m.qcount ? `<span>相關考題 ${m.qcount} 題</span><button class="bk-btn" data-practice="ch">練這章的題 →</button>` : ''}</div></header>
-    ${c.intro ? `<p class="bk-intro">${inline(c.intro)}</p>` : ''}
-    ${c.summary?.length ? `<details class="bk-sum" open><summary>本章速記（${c.summary.length} 條）</summary><ol>${c.summary.map(s => `<li>${inline(s)}</li>`).join('')}</ol></details>` : ''}
+    ${c.intro ? `<p class="bk-intro bk-hlroot">${inline(c.intro)}</p>` : ''}
+    ${c.summary?.length ? `<details class="bk-sum bk-hlroot" open><summary>本章速記（${c.summary.length} 條）</summary><ol>${c.summary.map(s => `<li>${inline(s)}</li>`).join('')}</ol></details>` : ''}
     <nav class="bk-secnav">${c.sections.map((s, i) => `<a href="#bk-s${i}"><i class="bk-dot ${s.heat}"></i>${esc(s.title)}</a>`).join('')}</nav>
-    ${c.sections.map((s, i) => `<section class="bk-sec" id="bk-s${i}"><h3><i class="bk-dot ${s.heat}" title="${HEAT[s.heat][1]}"></i>${esc(s.title)}</h3>
+    ${c.sections.map((s, i) => `<section class="bk-sec bk-hlroot" id="bk-s${i}"><h3><i class="bk-dot ${s.heat}" title="${HEAT[s.heat][1]}"></i>${esc(s.title)}</h3>
       ${s.blocks.map(b => block(b, gl)).join('')}
       ${s.qids?.length ? `<div class="bk-qids"><span class="lbl">本節考題</span>${s.qids.map(qlink).join('')}<button class="bk-btn" data-practice="${i}">一次練 ${s.qids.length} 題</button></div>` : ''}</section>`).join('')}
     ${c.review?.length ? `<section class="bk-sec"><h3>章末自測（點卡片翻面）</h3><div class="bk-flips">${c.review.map(r => `<button class="bk-flip"><span class="f">${inline(r.q)}</span><span class="b">${inline(r.a)}</span></button>`).join('')}</div></section>` : ''}
@@ -121,6 +122,7 @@ function renderMain() {
     <div class="bk-pager">${ch > 0 ? `<button class="bk-btn" data-ch="${ch - 1}">← ${esc(book.chapters[ch - 1].title)}</button>` : '<span></span>'}${ch < book.chapters.length - 1 ? `<button class="bk-btn" data-ch="${ch + 1}">${esc(book.chapters[ch + 1].title)} →</button>` : ''}</div>
     ${credit()}`;
   $('#bkMain').scrollTop = 0; window.scrollTo({top: 0});
+  paintHL();
 }
 
 // 考前速記：依章熱度與題數排序，紅章取 2 條、其他取 1 條，湊滿 25 條。
@@ -145,6 +147,8 @@ function credit() {
 // ---------- 互動 ----------
 let pop = null;
 function onClick(e) {
+  const mk = e.target.closest('mark.bk-hl');
+  if (mk && !e.target.closest('button,a') && document.getSelection().isCollapsed) { closePop(); return showHLBar(mk.getBoundingClientRect(), +mk.dataset.i); }
   const t = e.target.closest('button,a'); if (!t) return closePop();
   if (t.dataset.term !== undefined) { e.preventDefault(); return showDef(t); }
   closePop();
@@ -195,4 +199,103 @@ async function downloadAll() {
     await Promise.all(Array.from({length: 6}, worker));
     btn.textContent = '✓ 已可離線'; ctx.toast('教科書已全部存到這台裝置');
   } catch { btn.textContent = '下載中斷，再按一次'; btn.disabled = false; }
+}
+
+// ---------- 螢光筆（2026-12-15）：選取文字 → 選顏色；點已畫的重點可換色／擦掉 ----------
+// 位置以「每個 .bk-hlroot 區塊內的文字字元位置」記錄，考題按鈕（✓✗ 會變）不計入，
+// 存在 state.highlights[`書|章`]，跟著帳號雲端同步。
+const HL_COLORS = [['y', '黃'], ['g', '綠'], ['p', '粉'], ['b', '藍']];
+const HL_LAST = 'fc-books-hlc';
+let hlBar = null, hlTimer = 0;
+const hlKey = () => `${book.name}|${ch}`;
+const hlRoots = () => [...document.querySelectorAll('#bkMain .bk-hlroot')];
+function hlTexts(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
+    n.parentElement.closest('.bk-q,.bk-qids,summary') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+  const out = []; while (w.nextNode()) out.push(w.currentNode); return out;
+}
+function hlOffset(root, node, off) {
+  const br = document.createRange(); br.setStart(node, off);
+  let acc = 0;
+  for (const t of hlTexts(root)) {
+    if (t === node) return acc + off;
+    if (br.comparePoint(t, t.length) <= 0) acc += t.length; else break;
+  }
+  return acc;
+}
+function initHL() {
+  document.addEventListener('selectionchange', () => { clearTimeout(hlTimer); hlTimer = setTimeout(onSel, 300); });
+  addEventListener('scroll', () => { if (hlBar && document.getSelection().isCollapsed) closeHLBar(); }, {passive: true});
+}
+function selInfo() {
+  const s = document.getSelection(); if (!s.rangeCount || s.isCollapsed) return null;
+  const r = s.getRangeAt(0), roots = hlRoots();
+  const ri = roots.findIndex(x => x.contains(r.startContainer)); if (ri < 0) return null;
+  const root = roots[ri];
+  // 跨區塊選取時只取第一個區塊內的部分
+  const endIn = root.contains(r.endContainer);
+  const st = hlOffset(root, r.startContainer, r.startOffset);
+  const en = endIn ? hlOffset(root, r.endContainer, r.endOffset) : hlTexts(root).reduce((n, t) => n + t.length, 0);
+  return en > st ? {r: ri, s: st, e: en, rect: r.getBoundingClientRect()} : null;
+}
+function onSel() {
+  if ($('#booksView').classList.contains('hidden')) return;
+  const info = selInfo();
+  if (info) showHLBar(info.rect, -1, info);
+  else if (hlBar && hlBar.dataset.mode === 'new') closeHLBar();
+}
+function showHLBar(rect, idx, info) {
+  closeHLBar();
+  hlBar = document.createElement('div'); hlBar.className = 'bk-hlbar'; hlBar.dataset.mode = idx < 0 ? 'new' : 'edit';
+  const last = localStorage.getItem(HL_LAST) || 'y';
+  hlBar.innerHTML = HL_COLORS.map(([c, n]) => `<button class="hl-${c}${idx < 0 && c === last ? ' last' : ''}" data-c="${c}" aria-label="${n}色螢光筆"></button>`).join('') +
+    (idx >= 0 ? '<button class="hl-del" data-del aria-label="擦掉這段重點">擦掉</button>' : '');
+  // 按工具列時不要讓瀏覽器把選取取消
+  hlBar.addEventListener('pointerdown', e => e.preventDefault());
+  hlBar.addEventListener('mousedown', e => e.preventDefault());
+  hlBar.addEventListener('click', e => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    e.stopPropagation();
+    const list = [...ctx.getHL(hlKey())];
+    if (btn.dataset.del !== undefined) list.splice(idx, 1);
+    else if (idx >= 0) list[idx] = {...list[idx], c: btn.dataset.c};
+    else {
+      const cur = info || selInfo(); if (!cur) return closeHLBar();
+      localStorage.setItem(HL_LAST, btn.dataset.c);
+      // 和同一區塊重疊的舊重點合併成一段
+      let s = cur.s, e2 = cur.e;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const h = list[i];
+        if (h.r === cur.r && h.s < e2 && h.e > s) { s = Math.min(s, h.s); e2 = Math.max(e2, h.e); list.splice(i, 1); }
+      }
+      list.push({r: cur.r, s, e: e2, c: btn.dataset.c});
+      document.getSelection().removeAllRanges();
+    }
+    ctx.setHL(hlKey(), list); paintHL(); closeHLBar();
+  });
+  document.body.appendChild(hlBar);
+  const w = hlBar.offsetWidth, h = hlBar.offsetHeight;
+  // 放在選取範圍下方（手機上方是系統的複製選單）；放不下就放上方
+  let top = rect.bottom + 10; if (top + h > innerHeight - 8) top = rect.top - h - 10;
+  hlBar.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+  hlBar.style.top = (Math.max(8, top) + scrollY) + 'px';
+}
+function closeHLBar() { hlBar?.remove(); hlBar = null; }
+function paintHL() {
+  if (mode !== 'read' || !book) return;
+  const roots = hlRoots();
+  document.querySelectorAll('#bkMain mark.bk-hl').forEach(m => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); });
+  ctx.getHL(hlKey()).forEach((h, i) => {
+    const root = roots[h.r]; if (!root) return;
+    let acc = 0;
+    for (const t of hlTexts(root)) {
+      const a = acc, z = acc + t.length; acc = z;
+      if (z <= h.s) continue; if (a >= h.e) break;
+      const from = Math.max(0, h.s - a), to = Math.min(t.length, h.e - a);
+      if (!t.nodeValue.slice(from, to).trim()) continue;
+      const mid = t.splitText(from); mid.splitText(to - from);
+      const m = document.createElement('mark'); m.className = `bk-hl hl-${h.c}`; m.dataset.i = i;
+      mid.replaceWith(m); m.appendChild(mid);
+    }
+  });
 }

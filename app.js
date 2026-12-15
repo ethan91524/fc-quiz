@@ -1,6 +1,6 @@
 import { firebaseConfig, firebaseEnabled } from './config.js';
 import * as fx from './fx.js?v=1';
-import {initBooks} from './books.js?v=1';
+import {initBooks} from './books.js?v=2';
 import {addLocalDays,buildDailyPlan,classifyQuestion,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=9';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY='fc-quiz-state-v2',SESSION_KEY='fc-quiz-session-v2',THEME_KEY='fc-quiz-theme';
@@ -29,7 +29,7 @@ const STATUS=[['new','沒做過'],['wrong','做錯過'],['flagged','已標記'],
 let questions=[],state=loadState(),session=null,timer=null,currentUser=null,firebase=null,touchStartX=0;
 let filters={years:new Set(),sessions:new Set(),subjects:new Set(),specialties:new Set(),statuses:new Set()};
 let settings={count:20,reveal:'instant',random:true,weak:false,timed:false};
-function defaultState(){return{attempts:[],wrong:{},exams:[],conquered:{},flags:{},notes:{},noteLevels:{},srs:{},examDate:'',dailyCompletions:{},theme:'room'}}
+function defaultState(){return{attempts:[],wrong:{},exams:[],conquered:{},flags:{},notes:{},noteLevels:{},highlights:{},srs:{},examDate:'',dailyCompletions:{},theme:'room'}}
 function loadState(){try{return{...defaultState(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}}catch{return defaultState()}}
 function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));syncToCloud()}
 function saveSession(){sessionStorage.setItem(SESSION_KEY,JSON.stringify(session))}
@@ -58,7 +58,7 @@ function bindEvents(){
   $$('[data-select]').forEach(b=>b.onclick=()=>toggleAll(b.dataset.select));$$('[data-reveal]').forEach(b=>b.onclick=()=>{settings.reveal=b.dataset.reveal;renderControls()});$$('[data-setting]').forEach(b=>b.onclick=()=>{settings[b.dataset.setting]=!settings[b.dataset.setting];renderControls()});
   $('#countSlider').oninput=e=>{settings.count=Number(e.target.value);renderControls()};$('#startButton').onclick=startPractice;$('#mockButton').onclick=openMock;$('#wrongButton').onclick=startWrong;$('#analysisButton').onclick=renderAnalysis;$('#startReviewButton').onclick=startDueReview;$('#startPlanButton').onclick=startDailyPlan;$('#examDateButton').onclick=openExamDate;$('#saveExamDate').onclick=saveExamDate;
   {const sb=$('#soundButton');if(sb){const sync=()=>{sb.setAttribute('aria-pressed',String(fx.soundOn()));sb.textContent=fx.soundOn()?'♪ 音效開':'♪ 音效關'};sync();sb.onclick=()=>{fx.setSound(!fx.soundOn());sync()}}}
-  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;renderCardsView()};
+  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,getHL:k=>(state.highlights||{})[k]||[],setHL:(k,v)=>{state.highlights=state.highlights||{};if(v.length)state.highlights[k]=v;else delete state.highlights[k];saveState()},label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;renderCardsView()};
   $('#searchButton').onclick=()=>{$('#searchDialog').showModal();$('#searchInput').focus()};$('#searchInput').oninput=renderSearch;const se=$('#searchInExpl');if(se)se.onchange=renderSearch;$$('dialog [data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('#accountButton').onclick=()=>$('#accountDialog').showModal();$('#googleButton').onclick=()=>authenticate('google');$('#appleButton').onclick=()=>authenticate('apple');$('#signOutButton').onclick=signOut;
   $('#exitQuiz').onclick=confirmExit;$('#prevButton').onclick=()=>navigate(-1);$('#nextButton').onclick=nextAction;$('#submitButton').onclick=submitSession;(function(){const nav=$('#qnav'),btn=$('#qnavToggle');
@@ -442,5 +442,5 @@ function authError(e){
 }
 async function signOut(){if(firebase)await firebase.fbSignOut(firebase.auth);$('#accountDialog').close()}
 async function syncToCloud(){if(currentUser&&firebase)try{await firebase.setDoc(firebase.doc(firebase.db,'users',currentUser.uid),{...state,updatedAt:new Date().toISOString()},{merge:true})}catch{toast('雲端同步失敗，本機資料已保留')}}
-async function mergeCloud(){try{const snap=await firebase.getDoc(firebase.doc(firebase.db,'users',currentUser.uid));if(snap.exists()){const cloud=snap.data();state={...state,...cloud,attempts:dedupe([...state.attempts,...(cloud.attempts||[])],a=>a.id+'|'+a.at),exams:dedupe([...state.exams,...(cloud.exams||[])],e=>e.id),wrong:{...(cloud.wrong||{}),...state.wrong},flags:{...(cloud.flags||{}),...state.flags},notes:{...(cloud.notes||{}),...state.notes},srs:{...(cloud.srs||{}),...state.srs},dailyCompletions:{...(cloud.dailyCompletions||{}),...state.dailyCompletions}};saveState();setTheme(state.theme,false);renderHome()}await syncToCloud()}catch{toast('讀取雲端資料失敗')}}function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
+async function mergeCloud(){try{const snap=await firebase.getDoc(firebase.doc(firebase.db,'users',currentUser.uid));if(snap.exists()){const cloud=snap.data();state={...state,...cloud,attempts:dedupe([...state.attempts,...(cloud.attempts||[])],a=>a.id+'|'+a.at),exams:dedupe([...state.exams,...(cloud.exams||[])],e=>e.id),wrong:{...(cloud.wrong||{}),...state.wrong},flags:{...(cloud.flags||{}),...state.flags},notes:{...(cloud.notes||{}),...state.notes},highlights:{...(cloud.highlights||{}),...(state.highlights||{})},srs:{...(cloud.srs||{}),...state.srs},dailyCompletions:{...(cloud.dailyCompletions||{}),...state.dailyCompletions}};saveState();setTheme(state.theme,false);renderHome()}await syncToCloud()}catch{toast('讀取雲端資料失敗')}}function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
 boot();

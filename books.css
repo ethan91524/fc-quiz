@@ -102,3 +102,12 @@
 .bk-sec p b,.bk-sec li b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}
 .bk-box{font-size:14.5px;line-height:1.8;margin:22px 0;padding:12px 16px}
 .bk-table{margin:22px 0 26px}
+
+/* 螢光筆（2026-12-15） */
+mark.bk-hl{color:inherit;border-radius:3px;padding:.05em 0;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.hl-y{background:rgba(255,214,0,.42)}.hl-g{background:rgba(70,215,120,.36)}.hl-p{background:rgba(255,100,160,.36)}.hl-b{background:rgba(80,165,255,.38)}
+.bk-hlbar{position:absolute;z-index:60;display:flex;gap:8px;align-items:center;padding:7px 9px;border-radius:999px;background:var(--panel,#1b1f1e);border:1px solid var(--line,rgba(255,255,255,.15));box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.bk-hlbar button{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+.bk-hlbar button.last{border-color:var(--ink,#fff)}
+.bk-hlbar .hl-y{background:#ffd600}.bk-hlbar .hl-g{background:#46d778}.bk-hlbar .hl-p{background:#ff64a0}.bk-hlbar .hl-b{background:#50a5ff}
+.bk-hlbar .hl-del{width:auto;border-radius:999px;padding:0 12px;background:transparent;color:var(--ink,#fff);font-size:13px}
