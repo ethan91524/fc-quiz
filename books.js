@@ -330,7 +330,13 @@ async function enterPrintMode() {
   pbar.innerHTML = `<div class="bk-pmsg">正在準備 PDF…</div><div class="bk-pprog"><i></i></div><div class="bk-pbtns"><button class="bk-pgo" disabled>存成 PDF</button><button class="bk-pcancel">取消</button></div><small>按「存成 PDF」→ 右上角分享 → 選 GoodNotes</small>`;
   document.body.appendChild(pbar); scrollTo(0, 0);
   pbar.querySelector('.bk-pcancel').onclick = exitPrintMode;
-  pbar.querySelector('.bk-pgo').onclick = () => window.print();
+  pbar.querySelector('.bk-pgo').onclick = () => {
+    let fired = false; const bp = () => { fired = true; }; addEventListener('beforeprint', bp, {once: true});
+    window.print();
+    setTimeout(() => { removeEventListener('beforeprint', bp); if (fired || !pbar) return;
+      pbar.querySelector('.bk-pmsg').textContent = 'Safari 沒跳出列印：按網址列的分享鈕 →「列印」也可以（版面一樣），或重新整理頁面再匯出一次';
+    }, 1500);
+  };
   addEventListener('afterprint', exitPrintMode);
   const imgs = [...document.querySelectorAll('#bkMain .bk-fig:not(.miss) img')];
   let done = 0;
