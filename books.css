@@ -149,7 +149,7 @@ body.bk-printing{padding-top:150px}
 /* 匯出 PDF 改美日講義風（2026-12-15）：A4 橫式、雙欄、9pt 小字、緊湊標題 */
 @media print{
   @page{size:A4 landscape;margin:10mm 12mm 11mm 12mm}
-  body.bk-printing .bk-main{font-size:9pt!important;line-height:1.55!important;column-count:2;column-gap:9mm;column-rule:.4pt solid #ccc}
+  body.bk-printing .bk-main{font-size:9pt!important;line-height:1.55!important}
   body.bk-printing .bk-head{column-span:all;padding-bottom:4pt!important;margin-bottom:6pt!important}
   body.bk-printing .bk-head .lbl{font-size:8pt}
   body.bk-printing .bk-head h2{font-size:15pt!important;margin:2pt 0 3pt!important;line-height:1.25!important}
