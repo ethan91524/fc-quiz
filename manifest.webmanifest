@@ -1,7 +1,8 @@
 {
   "name": "科內考古",
   "short_name": "科內考古",
-  "start_url": "./index.html",
+  "id": "/fc-quiz/index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f5f7f8",

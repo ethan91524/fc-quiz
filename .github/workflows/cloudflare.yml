@@ -1,0 +1,31 @@
+name: Deploy to Cloudflare Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble site
+        run: |
+          mkdir site
+          git archive HEAD | tar -x -C site
+          rm -rf site/.github site/.gitignore
+          echo "files: $(find site -type f | wc -l)"; du -sh site
+          test -z "$(find site -type f -size +25M)"
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::No Cloudflare token yet; skipping"; exit 0; fi
+          W="npx -y wrangler@4.20.0"
+          $W pages project create kenaykaogu --production-branch main || true
+          $W pages deploy site --project-name kenaykaogu --branch main --commit-dirty=true
