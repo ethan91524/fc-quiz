@@ -129,6 +129,8 @@ html[data-t="dignight"],html[data-t="room"],html[data-t="night"],html[data-t="te
 .ui:is([data-t="dignight"],[data-t="room"],[data-t="night"],[data-t="term"]) .st[aria-pressed=true]{--c:#e6bf62!important;color:#141c24}
 
 /* 概念卡收合（v144） */
+details.card>summary:focus-visible{outline:2px solid var(--sig);outline-offset:8px;border-radius:4px}
+.stem3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.7}
 details.card>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:start}
 details.card>summary::-webkit-details-marker{display:none}
 details.card>summary::after{content:"";grid-column:2;grid-row:1;width:9px;height:9px;margin:10px 4px 0;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
@@ -140,3 +142,5 @@ details.card[open]>.cin{margin-top:18px}
 .ui .cards-list>.card-wrap.card{background:var(--panel);padding:18px 22px;overflow:visible}
 .card-meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;align-items:baseline}
 .ui .card-wrap .card-foot{padding:14px 0 0;background:none;justify-content:flex-end}
+.ui .cbox{font-size:16px;line-height:1.85;padding:12px 16px;margin:12px 0}
+.ui .card .ctable table{font-size:15px;line-height:1.7}.ui .card .ctable th,.ui .card .ctable td{font-size:inherit}
