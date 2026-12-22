@@ -171,3 +171,68 @@
 .ui .csec p{margin:0 0 16px}
 .ui .csec{padding-bottom:24px;margin-top:20px}
 .ui .csec b,.ui .card .cbody b{color:var(--ink);font-weight:800;background:linear-gradient(transparent 62%,rgba(240,190,60,.30) 0)}
+
+/* ══ 操作體驗（v142，2026-12-22）══ */
+.ui .tiny{font-size:12.5px}.ui .lbl{font-size:11.5px;letter-spacing:.14em}
+.ui button:not(:disabled),.ui select,.ui label.btn{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+.ui .option:disabled{opacity:1;color:var(--ink);cursor:default}
+button.lrow{width:100%;color:inherit}
+@media (hover:hover){.ui .option:not(:disabled):hover,.ui .chip:hover,button.lrow:hover{border-color:var(--sig)}}
+.switch>.sp{flex:1}.account-button{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#questionTimer.late{border-color:var(--no);color:var(--no)}
+.qgrid button.ok{background:var(--oks);border-color:var(--ok);color:var(--ok);font-weight:700}
+.qgrid button.ng{background:var(--nos);border-color:var(--no);color:var(--no);font-weight:700}
+.qgrid button.f{box-shadow:inset 0 -3px var(--flag)}
+.qgrid button.n{background:var(--rule);border-color:var(--rule);color:var(--paper)}
+/* 上一題／下一題固定在底部：詳解再長也不用捲到底 */
+#questionCard .qbar{position:sticky;bottom:0;z-index:5;background:var(--paper);margin:0 -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom,0px))}
+#resultView .qbar{flex-wrap:wrap}
+.resume{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:1px solid var(--sig);background:var(--sigs);padding:14px 16px;border-radius:var(--r)}
+.resume>div{flex:1;min-width:180px;display:grid;gap:3px}
+.resume .btn{white-space:nowrap}
+.resume i{height:4px;border-radius:4px;background:linear-gradient(var(--sig),var(--sig)) no-repeat 0 0/var(--w) 100%,var(--hair)}
+body.paused .quiz{visibility:hidden}
+.tabbar,.startbar{display:none}
+@media (max-width:900px){
+  .appbar .wide{display:none}
+  .switch{position:relative}
+  .app{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+  .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .tabbar button{display:grid;justify-items:center;align-content:center;gap:3px;height:58px;border:0;background:none;color:var(--muted);font-size:11.5px;font-weight:700;line-height:1.2}
+  .tabbar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+  .tabbar button.on{color:var(--sig);box-shadow:inset 0 2px var(--sig)}
+  body[data-view=homeView] .startbar.show{display:flex}
+  .startbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:44;gap:12px;align-items:center;padding:9px 14px;background:var(--panel);border-top:1px solid var(--hair)}
+  .startbar-info{flex:1;border:0;background:none;text-align:left;display:grid;line-height:1.35;padding:0;font-size:14px}
+  .startbar-info small{font-size:12px;color:var(--sig);text-decoration:underline}
+  .startbar .go{min-width:150px}.startbar .go:disabled{opacity:.4}
+  .ui .chip,.ui .cchip{min-height:40px;font-size:14px}.ui .pill{min-height:38px;font-size:13px}.ui .act{min-height:36px;font-size:13px}
+  .ui .segs button,.ui .btn{min-height:42px}.ui .qnav-toggle{display:none}
+  .toast{bottom:calc(130px + env(safe-area-inset-bottom,0px));white-space:nowrap}
+  .ui .bk-tocbtn{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  /* 作答時收起所有導覽，把畫面還給題目 */
+  body.quizzing .switch,body.quizzing .appbar,body.quizzing .tabbar{display:none}
+  body.quizzing .app{padding-bottom:0}
+  body.quizzing .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .quizbar{position:sticky;top:0;z-index:6;padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
+  .quizbar .who{flex:1 1 0;min-width:0;max-width:none!important}.quizbar .who b,.quizbar .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ui .qnav{position:static;flex-direction:row;align-items:center;gap:12px;padding:8px 14px!important}
+  .ui .qnav-head{flex:none}.ui .qnav-head .lbl{display:none}.ui .progress-number{font-size:15px}
+  .ui .qnav .qgrid,.ui .qnav.collapsed #qgrid{display:flex;flex:1}
+  .ui .qgrid button{flex-basis:38px;height:38px;font-size:12px}
+  .ui .tag{font-size:12.5px;min-height:34px;display:inline-flex;align-items:center}.ui .tag.hidden{display:none!important}
+}
+@media (max-width:560px){
+  #questionCard .qbar{margin:0 -16px -16px;padding-left:16px;padding-right:16px}
+  .quizbar #timer,.quizbar #pauseButton span{display:none}
+  .resume>div{flex:1 1 100%}.resume .btn{flex:1}
+  #resultView .qbar .sp{display:none}#resultView .qbar .btn{flex:1 1 40%}
+  .hero-band{flex-direction:row;flex-wrap:nowrap;align-items:flex-end;justify-content:space-between;padding:18px 16px 12px;gap:10px}
+  .ui .hero-title{font-size:42px}.hero-kicker{letter-spacing:.08em;font-size:11px}.hero-sub{font-size:14.5px;margin-top:10px}
+  .hero-days{text-align:right}.hero-num{font-size:44px}
+  #resultStats{grid-template-columns:repeat(4,1fr)}
+  .hero-stats{grid-template-columns:repeat(4,1fr)}.hero-stats>div{padding:10px}.hero-stats small{display:none}.hero-stats b{font-size:20px}.hero-stats .lbl{letter-spacing:0}
+}
+body.bk-printing .tabbar,body.bk-printing .startbar{display:none!important}
+@media print{.tabbar,.startbar{display:none!important}}
