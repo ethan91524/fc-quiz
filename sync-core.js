@@ -6,7 +6,7 @@ const EDITED = ['flags', 'notes', 'noteLevels', 'highlights'];
 const DERIVED = ['wrong', 'conquered', 'srs'];
 // attemptsV2、srsV2 是整包 JSON 字串而不是陣列／物件：Firestore 每份文件除了 1 MB，
 // 還限制 40,000 個索引項，每個陣列元素、每個子欄位都算，題庫做完一輪就會超過。
-export const CLOUD_FIELDS = ['attemptsV2', 'srsV2', 'exams', ...EDITED, 'wrong', 'conquered', 'dailyCompletions', 'examDate', 'theme', 'look', 'resetAt', 'updatedAt'];
+export const CLOUD_FIELDS = ['attemptsV2', 'srsV2', 'exams', ...EDITED, 'wrong', 'conquered', 'dailyCompletions', 'examDate', 'examPick', 'theme', 'look', 'resetAt', 'updatedAt'];
 
 // Firestore 回傳的物件鍵序和寫入時不同，比較前要排序
 const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(y => [y, x[y]])) : x);
@@ -47,7 +47,7 @@ export function toCloud(state, qById) {
     attemptsV2: JSON.stringify(state.attempts.map(a => packAttempt(a, qById))),
     srsV2: JSON.stringify(mapValues(stripHistory(state.srs), packSrs)), exams: state.exams || [],
     ...Object.fromEntries([...EDITED, 'wrong', 'conquered', 'dailyCompletions'].map(k => [k, state[k] || {}])),
-    examDate: state.examDate || '', theme: state.theme || '', look: state.look || 0, resetAt: state.resetAt || '',
+    examDate: state.examDate || '', examPick: state.examPick || '', theme: state.theme || '', look: state.look || 0, resetAt: state.resetAt || '',
     updatedAt: new Date().toISOString(),
   });
 }
@@ -59,7 +59,7 @@ export function fromCloud(cloud, qById, typeOf) {
 }
 
 export function baseOf(state) {
-  return clean({ ...Object.fromEntries(EDITED.map(k => [k, state[k] || {}])), examDate: state.examDate || '', theme: state.theme || '', resetAt: state.resetAt || '' });
+  return clean({ ...Object.fromEntries(EDITED.map(k => [k, state[k] || {}])), examDate: state.examDate || '', examPick: state.examPick || '', theme: state.theme || '', resetAt: state.resetAt || '' });
 }
 
 const uniq = (list, key) => { const seen = new Set; return list.filter(x => { const k = key(x); return !seen.has(k) && seen.add(k); }); };
@@ -88,7 +88,7 @@ export function mergeStates(l, c, b) {
   const resetAt = scalar('resetAt', [l.resetAt || '', c.resetAt || ''].sort()[1]) || '';
   const attempts = uniq([...(l.attempts || []), ...(c.attempts || [])], a => a.id + '|' + a.at).filter(a => !resetAt || (a.at || '') > resetAt).sort(byTime('at'));
   const exams = uniq([...(l.exams || []), ...(c.exams || [])], e => e.id).filter(e => !resetAt || (e.date || '') > resetAt).sort(byTime('date'));
-  const out = { ...l, attempts, exams, resetAt, examDate: scalar('examDate', c.examDate || l.examDate) || '' };
+  const out = { ...l, attempts, exams, resetAt, examDate: scalar('examDate', c.examDate || l.examDate) || '', examPick: scalar('examPick', c.examDate ? c.examPick : l.examPick) || '' };
   // 舊版雲端的主題不算數，否則改版後的新外觀會被蓋回去
   if ((c.look || 0) >= (l.look || 0)) { out.theme = scalar('theme', c.theme || l.theme) || l.theme; out.look = c.look || l.look; }
   for (const k of EDITED) out[k] = mergeEdited(k, l[k], c[k], b?.[k]);

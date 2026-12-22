@@ -1,4 +1,4 @@
-const CACHE = 'fc-quiz-v147';
+const CACHE = 'fc-quiz-v148';
 // 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
 const BOOKS = 'fc-books-v1';
 
@@ -9,8 +9,8 @@ const BOOKS = 'fc-books-v1';
 const IMMUTABLE = ['./icon.svg', './manifest.webmanifest', './icon-180.png', './fonts/noto-serif-tc-sub.woff2?v=2'];
 // 會改版的文件 → network-first（離線時才回快取）
 // 首頁只存 './'：Cloudflare 會把 /index.html 轉址到 /，轉址過的回應拿來開頁面會被瀏覽器拒絕。
-const DOCS = ['./', './styles.css?v=37', './app.js?v=52', './books.js?v=5', './books.css?v=8', './fx.js?v=1', './handout.css?v=8', './look.css?v=3', './learning-core.js?v=10', './sync-core.js?v=1', './config.js'];
-const DATA = ['./questions.json', './concepts.json'];
+const DOCS = ['./', './styles.css?v=37', './app.js?v=53', './books.js?v=5', './books.css?v=8', './fx.js?v=1', './handout.css?v=8', './look.css?v=5', './learning-core.js?v=10', './sync-core.js?v=2', './config.js'];
+const DATA = ['./questions.json', './concepts.json', './exams.json'];
 
 // GitHub Pages 對所有檔案回 Cache-Control: max-age=600，所以 SW 的 fetch() 本身
 // 也可能被「瀏覽器 HTTP 快取」擋下，拿到最多 10 分鐘前的舊檔——network-first 就

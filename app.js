@@ -1,8 +1,8 @@
 import { firebaseConfig, firebaseEnabled } from './config.js';
 import * as fx from './fx.js?v=1';
 import {initBooks} from './books.js?v=5';
-import {addLocalDays,buildDailyPlan,classifyQuestion,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=10';
-import {baseOf,CLOUD_FIELDS,fromCloud,mergeStates,stripHistory,toCloud} from './sync-core.js?v=1';
+import {addLocalDays,buildDailyPlan,classifyQuestion,daysBetween,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=10';
+import {baseOf,CLOUD_FIELDS,fromCloud,mergeStates,stripHistory,toCloud} from './sync-core.js?v=2';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY='fc-quiz-state-v2',SESSION_KEY='fc-quiz-session-v2',SETTINGS_KEY='fc-quiz-settings',THEME_KEY='fc-quiz-theme';
 const ASSET_BASE='./';
@@ -65,7 +65,7 @@ function setTheme(theme,persist=true){if(!THEMES.includes(theme))theme='room';do
 function themeMenu(open){const m=$('#themeMenu'),t=$('#themeToggle');if(!m||!t)return;const want=open===undefined?m.hidden:open;m.hidden=!want;t.setAttribute('aria-expanded',String(want))}
 // 新主視覺第一次開啟時換到對應明暗的新主題；之後使用者自己選什麼就是什麼
 function adoptLook(){if((state.look||0)>=LOOK)return;const old=localStorage.getItem(THEME_KEY),dark=old?['room','night','term'].includes(old):matchMedia('(prefers-color-scheme: dark)').matches;state.look=LOOK;state.theme=dark?'dignight':'dig';localStorage.setItem(THEME_KEY,state.theme);localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}
-async function boot(){adoptLook();setTheme(localStorage.getItem(THEME_KEY)||state.theme||'dig',false);bindEvents();try{const r=await fetch(`${ASSET_BASE}questions.json`);if(!r.ok)throw Error(`HTTP ${r.status}`);questions=await r.json();if(questions.length!==6400)throw Error(`題庫只有 ${questions.length} 題`);initFilters();renderHome();showView('homeView');registerServiceWorker();initFirebase()}catch(e){$('#loadingView').innerHTML=`<b>題庫載入失敗</b><span class="tiny">${escapeHtml(e.message)}</span>`}}
+async function boot(){adoptLook();setTheme(localStorage.getItem(THEME_KEY)||state.theme||'dig',false);bindEvents();try{const r=await fetch(`${ASSET_BASE}questions.json`);if(!r.ok)throw Error(`HTTP ${r.status}`);questions=await r.json();if(questions.length!==6400)throw Error(`題庫只有 ${questions.length} 題`);initFilters();renderHome();showView('homeView');registerServiceWorker();loadExams();initFirebase()}catch(e){$('#loadingView').innerHTML=`<b>題庫載入失敗</b><span class="tiny">${escapeHtml(e.message)}</span>`}}
 function bindEvents(){
   $$('[data-set]').forEach(b=>b.onclick=()=>setTheme(b.dataset.set));$$('[data-go-home]').forEach(b=>b.onclick=goHome);
   const tt=$('#themeToggle');if(tt)tt.onclick=e=>{e.stopPropagation();themeMenu()};
@@ -185,7 +185,25 @@ function renderHero(){
  // 首頁最大顆的按鈕按了沒反應。2026-09-06 改指向真的存在的 #startButton。
  if(go)go.onclick=()=>{const b=$('#startPlanButton');
    if(state.examDate&&b&&!b.disabled)b.click(); else $('#startButton')?.click()};
-}function openExamDate(){$('#examDateInput').min=addLocalDays(localDateKey(),1);$('#examDateInput').value=state.examDate||'';$('#examDateDialog').showModal()}function saveExamDate(){const v=$('#examDateInput').value;if(!v||v<=localDateKey())return toast('請選擇未來的日期');state.examDate=v;saveState();$('#examDateDialog').close();renderLearningHome();toast('讀書計畫已重算')}
+}
+// ── 考試日期 ──
+// exams.json 由 tools/update_exams.py 每週從考選部抓。選過官方場次的人只記場次代號，
+// 日期改了會自動跟著更新；自己填的日期 examPick 是空的，不會被動到。
+let examList=null;
+async function loadExams(){if(examList)return examList;try{const r=await fetch(`${ASSET_BASE}exams.json`);if(!r.ok)throw 0;const j=await r.json();examList=j.exams;examList.source=j.source}catch{return[]}followExam();return examList}
+function followExam(){const e=state.examPick&&(examList||[]).find(x=>x.id===state.examPick);if(!e||e.start===state.examDate)return;const had=state.examDate;state.examDate=e.start;saveState();renderLearningHome();renderHero();if(had)toast(`${e.name}考試日期已更新為 ${examDay(e.start)}`)}
+function examDay(k,short){const[y,m,d]=k.split('-').map(Number),w='日一二三四五六'[new Date(y,m-1,d).getDay()];return`${short?'':y+'/'}${m}/${d}（${w}）`}
+function examReg(e){const t=localDateKey();return t<e.regStart?`報名 ${examDay(e.regStart,1)}–${examDay(e.regEnd,1)}`:t<=e.regEnd?`報名中，到 ${examDay(e.regEnd,1)} 截止`:'報名已截止'}
+async function openExamDate(){const today=localDateKey();$('#examDateInput').min=addLocalDays(today,1);$('#examDateInput').value=state.examPick?'':state.examDate||'';
+ const list=(await loadExams()).filter(e=>e.start>today);
+ $('#examOptions').innerHTML=list.map(e=>`<button class="exam-opt" data-exam="${escapeHtml(e.id)}" aria-pressed="${state.examPick===e.id}"><span><b>${escapeHtml(e.name)}</b><span>${examDay(e.start)}${e.end!==e.start?'–'+examDay(e.end,1):''}</span><small>${examReg(e)}</small></span><em>${daysBetween(e.start,today)}<small>天後</small></em></button>`).join('')||'<p class="tiny">目前沒有已公布的場次，請先自己填日期。</p>';
+ $('#examSource').classList.toggle('hidden',!list.length);if(list.length)$('#examSource a').href=examList.source;
+ $('#examCustom').open=!list.length||!!(state.examDate&&!state.examPick);
+ $$('[data-exam]').forEach(b=>b.onclick=()=>{const e=list.find(x=>x.id===b.dataset.exam);setExam(e.start,e.id)});
+ if(!$('#examDateDialog').open)$('#examDateDialog').showModal()}
+function setExam(date,pick){state.examDate=date;state.examPick=pick;saveState();$('#examDateDialog').close();renderLearningHome();renderHero();toast('讀書計畫已重算')}
+function saveExamDate(){const v=$('#examDateInput').value;if(!v||v<=localDateKey())return toast('請選擇未來的日期');setExam(v,'')}
+
 function showView(id){if(id!=='quizView'&&id!=='resultView')leaveSession();document.body.classList.toggle('quizzing',id==='quizView');document.body.dataset.view=id;$$('[data-nav]').forEach(b=>{const on=b.dataset.nav===id;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});if(!history.state?.v)history.replaceState({v:id},'');else if(history.state.v!==id)history.pushState({v:id},'');['loadingView','homeView','quizView','resultView','analysisView','mockView','cardsView','booksView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==id)});window.scrollTo(0,0);
  // 進場動畫：移除再強制 reflow 才會重播（同一個元素連續切換時 class 沒變就不會觸發）
  const cur=$('#'+id);if(cur){cur.classList.remove('view-in');void cur.offsetWidth;cur.classList.add('view-in')}}
@@ -263,7 +281,7 @@ function importBackup(file){const r=new FileReader();
  r.readAsText(file)}
 function resetStats(){
  if(!confirm('確定要清除所有作答紀錄、錯題本、複習進度與模擬考成績？\n主題與考試日期會保留。此動作無法復原。'))return;
- const keep={look:LOOK,theme:state.theme,examDate:state.examDate,resetAt:new Date().toISOString()};
+ const keep={look:LOOK,theme:state.theme,examDate:state.examDate,examPick:state.examPick,resetAt:new Date().toISOString()};
  state={...defaultState(),...keep};
  localStorage.removeItem(SESSION_KEY);session=null;
  saveState();if(currentUser)syncToCloud();
@@ -495,7 +513,7 @@ async function syncToCloud(){
   // 交易途中可能又答了題：以出發時的樣子為 base，把途中的變更疊上去
   if(stateRev===rev)state=merged;else{state=mergeStates(state,merged,baseOf(start));again=4000}
   storeState();try{localStorage.setItem(BASE_KEY,JSON.stringify({uid,base:baseOf(merged)}))}catch{localStorage.removeItem(BASE_KEY)}
-  if(cloudReady!==uid){cloudReady=uid;setTheme(state.theme,false);renderHome()}
+  followExam();if(cloudReady!==uid){cloudReady=uid;setTheme(state.theme,false);renderHome()}
   syncWarned=false}
  catch(e){console.warn('sync',e);if(!syncWarned)toast('雲端同步失敗，紀錄先存在這台，稍後再試');syncWarned=true;again=30000}
  finally{cloudBusy=false;if(again)queueSync(again)}}

@@ -18,7 +18,7 @@ jobs:
         run: |
           mkdir site
           git archive HEAD | tar -x -C site
-          rm -rf site/.github site/.gitignore
+          rm -rf site/.github site/.gitignore site/tools
           echo "files: $(find site -type f | wc -l)"; du -sh site
           test -z "$(find site -type f -size +25M)"
       - name: Deploy
