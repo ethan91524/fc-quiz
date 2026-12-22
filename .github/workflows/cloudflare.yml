@@ -26,6 +26,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::No Cloudflare token yet; skipping"; exit 0; fi
+          # 金鑰只有 Pages 權限，wrangler 查不到帳號，所以先用 /accounts 取得帳號編號
+          CLOUDFLARE_ACCOUNT_ID=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result // [] | if length==1 then .[0].id else empty end')
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "::error::Cannot determine the Cloudflare account id"; exit 1; fi
+          echo "::add-mask::$CLOUDFLARE_ACCOUNT_ID"
+          export CLOUDFLARE_ACCOUNT_ID
           W="npx -y wrangler@4.20.0"
           $W pages project create kenaykaogu --production-branch main || true
           $W pages deploy site --project-name kenaykaogu --branch main --commit-dirty=true
