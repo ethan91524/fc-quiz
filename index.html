@@ -1,16 +1,22 @@
 <!doctype html>
-<html lang="zh-Hant" data-t="room">
+<html lang="zh-Hant" data-t="dig">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101414"><title>科內考古</title>
-  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="preload" href="fonts/noto-serif-tc-sub.woff2?v=2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="styles.css?v=36"><link rel="stylesheet" href="books.css?v=8"><link rel="stylesheet" href="handout.css?v=7">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="preload" href="fonts/noto-serif-tc-sub.woff2?v=2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="styles.css?v=37"><link rel="stylesheet" href="books.css?v=8"><link rel="stylesheet" href="handout.css?v=7"><link rel="stylesheet" href="look.css?v=1">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要內容</a>
-<div class="app ui" data-t="room">
+<div class="app ui" data-t="dig"><script>try{var t=localStorage.getItem("fc-quiz-theme");if(t)document.documentElement.dataset.t=document.querySelector(".ui").dataset.t=t}catch(e){}</script>
+  <header class="bar appbar">
+    <button class="brand" data-go-home><span class="mark">考</span><span class="who"><b>科內考古</b><small>106–115 · 醫學三至六</small></span></button>
+    <div class="sp"></div>
+    <button class="pill wide on" id="homeButton" data-go-home data-nav="homeView">練習</button><button class="pill wide" id="mockButton" data-nav="mockView">模擬考</button><button class="pill" id="wrongButton">錯題</button><button class="pill wide" id="cardsButton" data-nav="cardsView">概念卡</button><button class="pill wide" id="booksButton" data-nav="booksView">讀書</button><button class="pill wide" id="analysisButton" data-nav="analysisView">分析</button><button class="pill" id="searchButton">⌕<span> 搜尋</span></button>
   <div class="switch" role="group" aria-label="切換主題">
     <button class="theme-toggle" id="themeToggle" aria-expanded="false" aria-controls="themeMenu"><span class="sw" id="themeSwatch"></span><span class="lbl">主題</span><b id="themeName">判讀室</b><i aria-hidden="true">▾</i></button>
     <div class="theme-menu" id="themeMenu" hidden>
+    <button data-set="dig"><span class="sw" style="background:linear-gradient(#dcd5c2 33%,#a9b5b3 33% 66%,#35566b 66%);border-color:#1b2530"></span>地層</button>
+    <button data-set="dignight"><span class="sw" style="background:linear-gradient(#a9b5b3 33%,#5c7280 33% 66%,#1b222c 66%);border-color:#a9c3d3"></span>地層夜間</button>
     <button data-set="room"><span class="sw" style="background:#101414;border-color:#4ecdc4"></span>判讀室</button>
     <button data-set="day"><span class="sw" style="background:#faf9f6;border-color:#0e6b6b"></span>日間</button>
     <button data-set="paper"><span class="sw" style="background:#fbf8f1;border-color:#8a6d3b"></span>考卷紙</button>
@@ -20,21 +26,17 @@
     <button data-set="or"><span class="sw" style="background:#f3f8f6;border-color:#3f7d6a"></span>手術房綠</button>
     <button data-set="term"><span class="sw" style="background:#0b0f0d;border-color:#4ade80"></span>終端機</button>
     </div>
-    <div class="sp"></div><button class="pill snd-toggle" id="soundButton" aria-pressed="false">♪ 音效關</button><button class="pill account-button" id="accountButton">訪客</button>
+    <button class="pill snd-toggle" id="soundButton" aria-pressed="false">♪</button><button class="pill account-button" id="accountButton">訪客</button>
   </div>
-  <header class="bar appbar">
-    <button class="brand" data-go-home><span class="mark">考</span><span class="who"><b>科內考古</b><small>106–115 · 醫學三至六</small></span></button>
-    <div class="sp"></div>
-    <button class="pill wide on" id="homeButton" data-go-home data-nav="homeView">練習</button><button class="pill wide" id="mockButton" data-nav="mockView">模擬考</button><button class="pill" id="wrongButton">錯題</button><button class="pill wide" id="cardsButton" data-nav="cardsView">概念卡</button><button class="pill wide" id="booksButton" data-nav="booksView">讀書</button><button class="pill wide" id="analysisButton" data-nav="analysisView">分析</button><button class="pill" id="searchButton">⌕ 搜尋</button>
   </header>
   <main id="main">
     <section id="loadingView" class="center-state"><span class="lbl">題庫載入中</span><div class="big">考</div></section>
     <section id="homeView" class="view hidden cols">
-      <div class="main filters-main"><div class="resume hidden" id="resumeCard"></div><div class="hero" id="hero"><div class="hero-band"><div class="hero-name"><span class="hero-kicker">醫師二階 · 106–115 · 6,400 題</span><h1 class="hero-title">科內考古</h1><p class="hero-sub" id="heroLine">今天，往及格再近一點。</p></div><div class="hero-days"><span class="lbl">距離考試</span><div class="hero-num" id="heroDays">—</div><button class="hero-exam" id="heroExam">設定考試日期</button></div></div><svg class="hero-wave" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 H170 l10 0 4 -10 5 20 5 -18 4 8 h10 H450 l10 0 4 -10 5 20 5 -18 4 8 h10 H730 l10 0 4 -10 5 20 5 -18 4 8 h10 H1010 l10 0 4 -10 5 20 5 -18 4 8 h10 H1200" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div class="hero-stats"><div><span class="lbl">已作答</span><b id="heroDone">0</b><small>／6,400</small></div><div><span class="lbl">正確率</span><b id="heroRate">—</b></div><div><span class="lbl">今日複習</span><b id="heroDue">0</b><small>題</small></div><div><span class="lbl">今日配額</span><b id="heroQuota">—</b><small>題</small></div></div><button class="hero-go" id="heroGo">開始今天的練習 →</button></div>
-        <div class="grp"><div class="ghead"><span class="lbl">考試年度</span><button class="act" data-select="years">全選 / 清除</button></div><div id="yearChips" class="chips"></div></div>
+      <div class="main filters-main"><div class="resume hidden" id="resumeCard"></div><div class="hero dig" id="hero"><div class="dig-top"><div class="dig-name"><h1 class="hero-title">科內考古</h1><p class="hero-sub" id="heroLine"></p></div><button class="dig-days" id="heroExam"><b id="heroDays">—</b><span id="heroExamText">設定考試日期</span></button></div><div class="dig-row"><button class="hero-go" id="heroGo">開始今天的練習 →</button><dl class="dig-stats"><div><dt>已作答</dt><dd><b id="heroDone">0</b></dd></div><div><dt>正確率</dt><dd><b id="heroRate">—</b></dd></div><div><dt>今日複習</dt><dd><b id="heroDue">0</b></dd></div><div><dt>今日配額</dt><dd><b id="heroQuota">—</b></dd></div></dl></div>
+        <div class="strata" id="yearChips" role="group" aria-label="考試年度"></div><div class="dig-cap"><span>一層是一年，越下面越早。點一層只練那一年，變淡的部分是你做過的。</span><button class="act" data-select="years">全選 / 清除</button></div></div>
         <div class="grp"><div class="ghead"><span class="lbl">梯次</span><button class="act" data-select="sessions">全選 / 清除</button></div><div id="sessionChips" class="chips"></div></div>
         <div class="grp"><div class="ghead"><span class="lbl">考卷</span><button class="act" data-select="subjects">全選 / 清除</button></div><div id="subjectChips" class="chips"></div></div>
-        <div class="grp"><div class="ghead"><span class="lbl">科別 · 次專科</span><button class="act" data-select="specialties">全選 / 清除</button></div><div id="specialtyChips" class="chips"></div></div>
+        <div class="grp specs"><div class="ghead"><span class="lbl">科別 · 次專科</span><button class="act" data-select="specialties">全選 / 清除</button></div><div id="specialtyChips" class="chips"></div></div>
         <div class="grp"><div class="ghead"><span class="lbl">狀態</span><span class="act">可複選</span></div><div id="statusChips" class="chips"></div></div>
         <aside class="install-note" id="installNote"><b>建議加入主畫面</b><span class="tiny">iPad Safari 點「分享」→「加入主畫面」，離線使用更穩定；iOS 長期未使用仍可能清除網站資料。</span><button aria-label="關閉">×</button></aside>
       </div>
@@ -82,5 +84,5 @@
 <dialog id="imageDialog" class="image-dialog"><button id="closeImage">×</button><img id="largeImage" alt="題目附圖放大檢視"></dialog>
 <dialog id="pauseDialog"><div class="dialog-card"><span class="lbl">計時已停</span><h2>暫停中</h2><p id="pauseInfo" class="tiny"></p><button class="go" id="pauseGo">繼續作答 →</button></div></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=48"></script>
+<script type="module" src="app.js?v=49"></script>
 </body></html>
