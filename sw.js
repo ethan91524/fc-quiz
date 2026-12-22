@@ -1,4 +1,4 @@
-const CACHE = 'fc-quiz-v143';
+const CACHE = 'fc-quiz-v144';
 // 教科書（books/）另放一個快取：31 本＋1,700 張圖約 60 MB，不能跟著每次改版被清掉重抓。
 const BOOKS = 'fc-books-v1';
 
@@ -6,9 +6,9 @@ const BOOKS = 'fc-books-v1';
 // 2026-09-06：拿掉 vendor/pdf.min.mjs 與 pdf.worker.min.mjs。那是「Phase 0：FC 儲存與跳頁
 // 可行性測試頁」留下的，app.js 完全沒有引用（全庫只有這一行提到 vendor/），
 // 卻讓每次安裝都先下載並常駐 1.7 MB。檔案留在 repo 裡，之後真的做 PDF 檢視器再掛回來。
-const IMMUTABLE = ['./icon.svg', './manifest.webmanifest', './fonts/noto-serif-tc-sub.woff2?v=2'];
+const IMMUTABLE = ['./icon.svg', './manifest.webmanifest', './icon-180.png', './fonts/noto-serif-tc-sub.woff2?v=2'];
 // 會改版的文件 → network-first（離線時才回快取）
-const DOCS = ['./', './index.html', './styles.css?v=37', './app.js?v=49', './books.js?v=5', './books.css?v=8', './fx.js?v=1', './handout.css?v=7', './look.css?v=1', './learning-core.js?v=9', './config.js'];
+const DOCS = ['./', './index.html', './styles.css?v=37', './app.js?v=50', './books.js?v=5', './books.css?v=8', './fx.js?v=1', './handout.css?v=7', './look.css?v=2', './learning-core.js?v=9', './config.js'];
 const DATA = ['./questions.json', './concepts.json'];
 
 // GitHub Pages 對所有檔案回 Cache-Control: max-age=600，所以 SW 的 fetch() 本身
@@ -18,6 +18,20 @@ const DATA = ['./questions.json', './concepts.json'];
 // cache:'no-cache' 會帶 If-None-Match 向伺服器重新驗證：沒變就回 304（幾百 bytes），
 // 變了才真的重新下載，代價很小但保證拿到最新版。
 const revalidate = req => new Request(req, { cache: 'no-cache' });
+
+// 先連網路，但有本機副本時最多等 ms 毫秒：醫院等慢速網路下不要卡在載入畫面。
+// 逾時先用副本，網路那份到了仍會寫回快取，下次開就是新的。
+async function netFirst(e, ms) {
+  const c = await caches.open(CACHE), nav = e.request.mode === 'navigate';
+  const hit = await c.match(e.request) || (nav ? await c.match(abs('./index.html')) : undefined);
+  const net = fetch(revalidate(e.request)).then(res => {
+    if (res.ok) { c.put(e.request, res.clone()).catch(() => {}); return res; }
+    return hit || res;
+  });
+  if (!hit) return net;
+  e.waitUntil(net.catch(() => {}));
+  return Promise.race([net.catch(() => hit), new Promise(r => setTimeout(() => r(hit), ms))]);
+}
 
 const abs = p => new URL(p, self.registration.scope).pathname;
 const IMMUTABLE_SET = new Set(IMMUTABLE.map(abs));
@@ -49,23 +63,13 @@ self.addEventListener('fetch', e => {
 
   // 文件：先連網路拿最新版，成功就順手更新快取；離線才用快取。
   if (isDoc) {
-    e.respondWith(
-      fetch(revalidate(e.request))
-        .then(res => {
-          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-          return res;
-        })
-        .catch(() => caches.match(e.request).then(hit => hit || (e.request.mode === 'navigate' ? caches.match(abs('./index.html')) : undefined)))
-    );
+    e.respondWith(netFirst(e, 3000));
     return;
   }
 
   // 題庫文字可離線使用，但仍以網路最新版優先；附圖與 PDF 不進 Cache。
   if (DATA_SET.has(url.pathname)) {
-    e.respondWith(fetch(revalidate(e.request)).then(res => {
-      if (res.ok) caches.open(CACHE).then(c => c.put(e.request, res.clone()));
-      return res;
-    }).catch(() => caches.match(e.request)));
+    e.respondWith(netFirst(e, 3000));
     return;
   }
 

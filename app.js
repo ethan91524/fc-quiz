@@ -36,7 +36,7 @@ let settings={count:20,reveal:'instant',random:true,weak:false,timed:false};
 try{settings={...settings,...JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')}}catch{}
 function defaultState(){return{attempts:[],wrong:{},exams:[],conquered:{},flags:{},notes:{},noteLevels:{},highlights:{},srs:{},examDate:'',dailyCompletions:{},theme:'room'}}
 function loadState(){try{return{...defaultState(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}}catch{return defaultState()}}
-function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));syncToCloud()}
+function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));queueSync()}
 // 未完成的練習存 localStorage（2026-12-22；原本是 sessionStorage，手機把 App 收掉就整卷不見）。
 // temp＝搜尋／註記這種只看一題的，不可以蓋掉還沒交的卷。
 function saveSession(){if(!session||session.temp)return;if(session.submitted||sessionDone(session)){localStorage.removeItem(SESSION_KEY);return}session.savedAt=Date.now();try{localStorage.setItem(SESSION_KEY,JSON.stringify(session))}catch{}}
@@ -74,7 +74,7 @@ function bindEvents(){
   $$('[data-select]').forEach(b=>b.onclick=()=>toggleAll(b.dataset.select));$$('[data-reveal]').forEach(b=>b.onclick=()=>{settings.reveal=b.dataset.reveal;renderControls()});$$('[data-setting]').forEach(b=>b.onclick=()=>{settings[b.dataset.setting]=!settings[b.dataset.setting];renderControls()});
   $('#countSlider').oninput=e=>{settings.count=Number(e.target.value);renderControls()};$('#startButton').onclick=startPractice;$('#mockButton').onclick=openMock;$('#wrongButton').onclick=startWrong;$('#analysisButton').onclick=renderAnalysis;$$('[data-tab]').forEach(b=>b.onclick=()=>$('#'+b.dataset.tab).click());$('#barStart').onclick=startPractice;$('#barSetup').onclick=()=>$('#homeView .side').scrollIntoView({behavior:'smooth'});watchStartBar();window.addEventListener('popstate',onPop);const keepNow=()=>{if(session&&!session.submitted&&!session.pausedAt){commitQuestionTime();saveSession()}};window.addEventListener('pagehide',keepNow);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepNow()});$('#pauseButton').onclick=pauseSession;$('#pauseDialog').addEventListener('close',unpause);$('#pauseGo').onclick=()=>$('#pauseDialog').close();$('#startReviewButton').onclick=startDueReview;$('#startPlanButton').onclick=startDailyPlan;$('#examDateButton').onclick=openExamDate;$('#saveExamDate').onclick=saveExamDate;
   {const sb=$('#soundButton');if(sb){const sync=()=>{sb.setAttribute('aria-pressed',String(fx.soundOn()));sb.textContent='♪';sb.title=fx.soundOn()?'音效開':'音效關';sb.setAttribute('aria-label',sb.title)};sync();sb.onclick=()=>{fx.setSound(!fx.soundOn());sync()}}}
-  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,getHL:k=>(state.highlights||{})[k]||[],setHL:(k,v)=>{state.highlights=state.highlights||{};if(v.length)state.highlights[k]=v;else delete state.highlights[k];saveState()},label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;renderCardsView()};
+  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,getHL:k=>(state.highlights||{})[k]||[],setHL:(k,v)=>{state.highlights=state.highlights||{};if(v.length)state.highlights[k]=v;else delete state.highlights[k];saveState()},label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;cardFilter.limit=40;clearTimeout(cardFilter.t);cardFilter.t=setTimeout(renderCardsView,120)};
   $('#searchButton').onclick=()=>{$('#searchDialog').showModal();$('#searchInput').focus()};$('#searchInput').oninput=()=>{clearTimeout(renderSearch.t);renderSearch.t=setTimeout(renderSearch,140)};const se=$('#searchInExpl');if(se)se.onchange=renderSearch;$$('dialog [data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('#accountButton').onclick=()=>$('#accountDialog').showModal();$('#googleButton').onclick=()=>authenticate('google');$('#appleButton').onclick=()=>authenticate('apple');$('#signOutButton').onclick=signOut;
   $('#exitQuiz').onclick=goHome;$('#prevButton').onclick=()=>navigate(-1);$('#nextButton').onclick=()=>nextAction();$('#submitButton').onclick=submitSession;(function(){const nav=$('#qnav'),btn=$('#qnavToggle');
@@ -279,7 +279,7 @@ function renderQuestion(){const q=currentQuestion();if(!q)return;$('#pauseButton
 function renderQgrid(){const answered=Object.keys(session.answers).length;$('#progressText').textContent=`${answered} / ${session.ids.length}`;$('#qgrid').innerHTML=session.ids.map((id,i)=>`<button class="${qgridClass(id,i)}" data-jump="${i}" aria-label="第 ${i+1} 題">${i+1}</button>`).join('');$$('[data-jump]').forEach(b=>b.onclick=()=>jump(Number(b.dataset.jump)));$('#qnav .legend').innerHTML=(session.batch&&!session.review?[['sig','已答'],['flag','標記'],['hair','未答']]:[['ok','答對'],['no','答錯'],['flag','標記']]).map(([c,l])=>`<span><b style="background:var(--${c})"></b>${l}</span>`).join('');const g=$('#qgrid'),n=g.querySelector('.n');if(n&&g.scrollWidth>g.clientWidth)g.scrollLeft+=n.getBoundingClientRect().left-g.getBoundingClientRect().left-(g.clientWidth-n.offsetWidth)/2}
 function qgridClass(id,i){const a=session.answers[id],q=qById(id),shown=a&&(session.review||!session.batch),c=[shown?(isCorrect(q,a)?'ok':'ng'):a?'d':''];if(session.flags[id])c.push('f');if(i===session.index)c.push('n');return c.join(' ').trim()}
 function selectAnswer(letter){if(!session||session.review)return;const q=currentQuestion();if(!q||!(letter in q.options))return;if(!session.batch&&session.answers[q.id])return;/* 詳解已經看到，不能再改答案，否則成績會虛高 */session.answers[q.id]=letter;let first=false;if(!session.batch&&!session.recorded?.[q.id]){session.recorded??={};session.recorded[q.id]=true;first=true;commitQuestionTime();recordAttempt(q,letter,session.times[q.id])}renderQuestion();if(first)fx.playReveal($('#questionCard'),isCorrect(q,letter))}
-function renderFeedback(q,reveal,selected){const el=$('#feedback');if(!reveal){el.classList.add('hidden');return}const correct=isCorrect(q,selected),exp=q.explanation;let details='<p>詳解撰寫中</p>';if(exp&&typeof exp==='object'){const summary=exp.summary?`<div class="summary"><span class="lbl">考點</span><p class="pt"><span class="mk">${mdBold(exp.summary)}</span></p></div>`:'',list=`<ul class="explanation-list">${Object.keys(q.options).map(k=>`<li class="${q.answer.includes(k)?'key':''}"><b>${k}.</b> ${mdBold(exp[k]||'詳解撰寫中')}</li>`).join('')}</ul>`,guideline=exp.guideline?`<p class="guideline"><span class="lbl">依據</span>　${escapeHtml(exp.guideline)}</p>`:'';const ap=exp.approach,approach=ap&&ap.k?`<div class="approach"><span class="lbl">思路</span><dl><dt>關鍵字</dt><dd>${mdBold(ap.k)}</dd><dt>想到</dt><dd>${mdBold(ap.t||'')}</dd><dt>排除</dt><dd>${mdBold(ap.x||'')}</dd></dl></div>`:'';details=approach+summary+list+guideline}const ref=q.fc_ref?formatFcRef(q.fc_ref):'',note=state.notes[q.id]?`<p class="note-copy lv-${noteLevel(q.id)}"><b>我的註記 · ${NOTE_LEVELS.find(l=>l[0]===noteLevel(q.id))[1]}</b><br>${escapeHtml(state.notes[q.id])}</p>`:'';el.innerHTML=`<h2 class="${correct?'correct-copy':'wrong-copy'}">${correct?'答對了':'這題答錯了'}</h2><p>正確答案：<b>${q.answer.join('／')}</b></p>${q.answer_note?`<p><b>官方更正：</b>${escapeHtml(q.answer_note)}</p>`:''}${details}${renderConceptCards(q)}${ref}${note}${renderConceptLinks(q)}`;fx.decorateFeedback(el);el.classList.remove('hidden')
+function renderFeedback(q,reveal,selected){const el=$('#feedback');if(!reveal){el.classList.add('hidden');return}const correct=isCorrect(q,selected),exp=q.explanation;let details='<p>詳解撰寫中</p>';if(exp&&typeof exp==='object'){const summary=exp.summary?`<div class="summary"><span class="lbl">考點</span><p class="pt"><span class="mk">${mdBold(exp.summary)}</span></p></div>`:'',list=`<ul class="explanation-list">${Object.keys(q.options).map(k=>`<li class="${q.answer.includes(k)?'key':''}"><b>${k}.</b> ${mdBold(exp[k]||'詳解撰寫中')}</li>`).join('')}</ul>`,guideline=exp.guideline?`<p class="guideline"><span class="lbl">依據</span>　${escapeHtml(exp.guideline)}</p>`:'';const ap=exp.approach,approach=ap&&ap.k?`<div class="approach"><span class="lbl">思路</span><dl><dt>關鍵字</dt><dd>${mdBold(ap.k)}</dd><dt>想到</dt><dd>${mdBold(ap.t||'')}</dd><dt>排除</dt><dd>${mdBold(ap.x||'')}</dd></dl></div>`:'';details=approach+summary+list+guideline}const ref=q.fc_ref?formatFcRef(q.fc_ref):'',note=state.notes[q.id]?`<p class="note-copy lv-${noteLevel(q.id)}"><b>我的註記 · ${NOTE_LEVELS.find(l=>l[0]===noteLevel(q.id))[1]}</b><br>${escapeHtml(state.notes[q.id])}</p>`:'';el.innerHTML=`<h2 class="${correct?'correct-copy':'wrong-copy'}">${correct?'答對了':'這題答錯了'}</h2><p>正確答案：<b>${q.answer.join('／')}</b></p>${q.answer_note?`<p><b>官方更正：</b>${escapeHtml(q.answer_note)}</p>`:''}${details}${renderConceptCards(q)}${ref}${note}${renderConceptLinks(q)}`;fx.decorateFeedback(el);el.querySelectorAll('details.card>summary').forEach(x=>x.addEventListener('click',()=>localStorage.setItem('fc-cards-open',x.parentElement.open?'0':'1')));el.classList.remove('hidden')
  // 概念卡還沒載到就先渲染其他部分，載完再重畫一次。載失敗時 conceptData 會是 {}，不會無限重試。
  if(!conceptData&&exp&&typeof exp==='object'&&Array.isArray(exp.concepts)&&exp.concepts.length)loadConcepts().then(()=>renderFeedback(q,reveal,selected))}
 // 概念卡：資料早就有（263 張、500 題掛卡），2026-09-04 前一直沒有介面出口。
@@ -287,18 +287,21 @@ function renderConceptCards(q){const exp=q.explanation;if(!exp||typeof exp!=='ob
  const ids=Array.isArray(exp.concepts)?exp.concepts:[];if(!ids.length||!conceptData)return'';
  // 先找該科自己的卡，再退到 _shared 共用池（CD vs UC 這種對照同時被兩科考到，不該複製兩份）
  const pool=conceptData[q.specialty]||{},shared=conceptData._shared||{},cards=ids.map(id=>pool[id]||shared[id]).filter(Boolean);if(!cards.length)return'';
- return`<section class="cards"><span class="lbl">概念卡</span>${cards.map(renderCard).join('')}</section>`}
+ return`<section class="cards"><span class="lbl">概念卡</span>${cards.map(c=>renderCard(c,cardsOpen())).join('')}</section>`}
+// 概念卡佔詳解約七成高度，預設收合只露標題與問題；上次展開或收合會記住
+function cardsOpen(){return localStorage.getItem('fc-cards-open')==='1'}
 // 卡片內文也走 mdBold：卡片和詳解一樣用 **粗體** 標重點（2026-09-06 起共 51 處），
 // 只用 escapeHtml 的話線上會原樣顯示成星號——和先前詳解踩過的是同一個坑。
 // data-col 是屬性值，仍用 escapeHtml，不能讓 <strong> 跑進屬性裡。
-function renderCard(c){const en=c.en&&c.en!==c.zh?`<em>${escapeHtml(c.en)}</em>`:'',
- body=c.body?`<p class="cbody">${mdBold(c.body)}</p>`:'',
+function renderCard(c,open){return`<details class="card k-${escapeHtml(c.kind||'definition')}"${open?' open':''}><summary>${cardHead(c)}</summary>${cardInner(c)}</details>`}
+function cardHead(c){const en=c.en&&c.en!==c.zh?`<em>${escapeHtml(c.en)}</em>`:'';return`<h3>${escapeHtml(c.zh||'')} ${en}</h3>${c.q?`<span class="cq">${escapeHtml(c.q)}</span>`:''}`}
+function cardInner(c){const body=c.body?`<p class="cbody">${mdBold(c.body)}</p>`:'',
  items=Array.isArray(c.items)&&c.items.length?`<ul class="citems">${c.items.map(i=>`<li>${mdBold(i)}</li>`).join('')}</ul>`:'',
  table=c.kind==='compare'&&Array.isArray(c.columns)&&Array.isArray(c.rows)?`<div class="ctable"><table><thead><tr>${c.columns.map(h=>`<th>${mdBold(h||'')}</th>`).join('')}</tr></thead><tbody>${c.rows.map(r=>`<tr>${r.map((cell,i)=>i?`<td data-col="${escapeHtml(c.columns[i]||'')}">${mdBold(cell)}</td>`:`<th scope="row">${mdBold(cell)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`:'',
  secs=Array.isArray(c.sections)?c.sections.map(x=>`<section class="csec">${x.h?`<h4>${mdBold(c.kind==='flow'?String(x.h).replace(/^\s*\d+[.、]\s*/,''):x.h)}</h4>`:''}${x.p?String(x.p).split(String.fromCharCode(10)).map(t=>`<p>${mdBold(t)}</p>`).join(''):''}${x.table?`<div class="ctable"><table><thead><tr>${x.table.columns.map(h=>`<th>${mdBold(h)}</th>`).join('')}</tr></thead><tbody>${x.table.rows.map(r=>`<tr>${r.map((cell,i)=>i?`<td data-col="${escapeHtml(x.table.columns[i]||'')}">${mdBold(cell)}</td>`:`<th scope="row">${mdBold(cell)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}${x.box?`<div class="cbox">${mdBold(x.box)}</div>`:''}</section>`).join(''):'',
  note=c.note?`<p class="cnote">${mdBold(c.note)}</p>`:'',
  src=c.source?`<p class="csrc">${escapeHtml(c.source)}</p>`:'';
- return`<article class="card k-${escapeHtml(c.kind||'definition')}"><h3>${escapeHtml(c.zh||'')} ${en}</h3>${body}${table}${secs}${items}${note}${src}</article>`}
+ return`<div class="cin">${body}${table}${secs}${items}${note}${src}</div>`}
 // ── 概念卡瀏覽 ──────────────────────────────────────────────────────────
 // 272 張卡本來只有「答到那 567 題其中一題」才看得到，等於整份資產沒有入口。
 // 這個頁面把它們攤開來查，並且每張卡都能直接練它考過的那幾題。
@@ -312,7 +315,7 @@ function conceptIndex(){const idx=new Map();
  return idx}
 function cardText(c){return[c.zh,c.en,c.body,c.note,(c.items||[]).join(' '),(c.columns||[]).join(' '),
  (c.rows||[]).flat().join(' ')].join(' ').toLowerCase()}
-const cardFilter={spec:'',q:'',sort:'freq',quiz:false};
+const cardFilter={spec:'',q:'',sort:'freq',limit:40};
 // 每張卡的作答成績：只看每題「最後一次」作答，才反映現在的掌握度而不是歷史累積。
 function cardStat(e,last){let done=0,ok=0;e.ids.forEach(id=>{const a=last.get(id);if(a){done++;if(a.correct)ok++}});
  return{done,n:e.ids.length,ok,rate:done?Math.round(ok/done*100):null}}
@@ -324,11 +327,9 @@ function renderCardsView(){const idx=conceptIndex(),all=[...idx.values()].filter
  const counts={};all.forEach(e=>e.specs.forEach(s=>counts[s]=(counts[s]||0)+1));
  $('#cardSpecChips').innerHTML=[`<button class="cchip ${cardFilter.spec?'':'on'}" data-spec="">全部<em>${all.length}</em></button>`]
   .concat(Object.keys(counts).sort().map(s=>`<button class="cchip ${cardFilter.spec===s?'on':''}" data-spec="${escapeHtml(s)}">${escapeHtml(s)}<em>${counts[s]}</em></button>`)).join('');
- $$('#cardSpecChips .cchip').forEach(b=>b.onclick=()=>{cardFilter.spec=b.dataset.spec;renderCardsView()});
+ $$('#cardSpecChips .cchip').forEach(b=>b.onclick=()=>{cardFilter.spec=b.dataset.spec;cardFilter.limit=40;renderCardsView()});
  $('#cardSorts').innerHTML=CARD_SORTS.map(([v,l])=>`<button class="${cardFilter.sort===v?'on':''}" data-sort="${v}">${l}</button>`).join('');
- $$('#cardSorts button').forEach(b=>b.onclick=()=>{cardFilter.sort=b.dataset.sort;renderCardsView()});
- // 自測模式：卡片先蓋住、只露出問題，想過答案再翻開；翻開狀態只在這次瀏覽有效
- const qb=$('#cardQuiz');if(qb){qb.setAttribute('aria-pressed',cardFilter.quiz);qb.textContent=cardFilter.quiz?'自測中：先想再翻':'自測模式';qb.onclick=()=>{cardFilter.quiz=!cardFilter.quiz;renderCardsView()}}
+ $$('#cardSorts button').forEach(b=>b.onclick=()=>{cardFilter.sort=b.dataset.sort;cardFilter.limit=40;renderCardsView()});
  const last=lastAttempts();all.forEach(e=>e.stat=cardStat(e,last));
  const kw=cardFilter.q.trim().toLowerCase(),
   byName=(a,b)=>String(a.card.zh||'').localeCompare(String(b.card.zh||''),'zh-Hant'),
@@ -339,16 +340,16 @@ function renderCardsView(){const idx=conceptIndex(),all=[...idx.values()].filter
    todo:(a,b)=>(b.stat.n-b.stat.done)-(a.stat.n-a.stat.done)||b.ids.length-a.ids.length||byName(a,b)}[cardFilter.sort],
   rows=all.filter(e=>(!cardFilter.spec||e.specs.has(cardFilter.spec))&&(!kw||cardText(e.card).includes(kw))).sort(sorter);
  $('#cardsCount').textContent=`${rows.length} 張${rows.length===all.length?'':` · 共 ${all.length} 張`}`;
- $('#cardsList').innerHTML=rows.length?rows.map(e=>{const s=e.stat,
+ $('#cardsList').innerHTML=rows.length?rows.slice(0,cardFilter.limit).map(e=>{const s=e.stat,
    score=s.done?`<b class="cscore ${s.rate>=80?'good':s.rate>=60?'mid':'bad'}">${s.rate}%</b><span class="tiny">做過 ${s.done}／${s.n}</span>`
     :`<span class="tiny">還沒做過這 ${s.n} 題</span>`;
-   const cover=cardFilter.quiz&&e.card.q?`<button class="card-cover" data-flip><span class="lbl">${escapeHtml(e.card.zh||'')}</span><b>${escapeHtml(e.card.q)}</b><span class="tiny">想好了，點一下翻開</span></button>`:'';
-   return`<div class="card-wrap${cover?' selftest':''}"><div class="card-face">${cover}<div class="card-body">${renderCard(e.card)}</div></div><div class="card-foot"><span class="tiny">${[...e.specs].map(escapeHtml).join('、')} · 考過 ${e.ids.length} 題</span><span class="card-score">${score}</span><button class="btn" data-cardkey="${escapeHtml(e.key)}">練這 ${e.ids.length} 題</button></div></div>`}).join(''):'<p class="tiny">沒有符合的概念卡。換個關鍵字或選「全部」。</p>';
- $$('#cardsList [data-flip]').forEach(b=>b.onclick=()=>{b.addEventListener('animationend',()=>b.hidden=true,{once:true});b.closest('.card-wrap').classList.add('open')});
- $$('#cardsList [data-cardkey]').forEach(b=>b.onclick=()=>{const e=idx.get(b.dataset.cardkey);
-  const pool=e.ids.map(id=>questions.find(q=>q.id===id)).filter(Boolean);
-  if(!pool.length)return toast('找不到對應題目');
-  startSession(pool,'concept',`概念卡：${e.card.zh||e.key}`,false)})}
+   return`<details class="card-wrap card k-${escapeHtml(e.card.kind||'definition')}" data-card="${escapeHtml(e.key)}"><summary>${cardHead(e.card)}<span class="card-meta"><span class="tiny">${[...e.specs].map(escapeHtml).join('、')} · 考過 ${e.ids.length} 題</span><span class="card-score">${score}</span></span></summary></details>`}).join('')+(rows.length>cardFilter.limit?`<button class="btn full" id="cardsMore">再顯示 ${Math.min(40,rows.length-cardFilter.limit)} 張（還有 ${rows.length-cardFilter.limit} 張）</button>`:''):'<p class="tiny">沒有符合的概念卡。換個關鍵字或選「全部」。</p>';
+ const more=$('#cardsMore');if(more)more.onclick=()=>{cardFilter.limit+=40;renderCardsView()};
+ // 內容點開才產生：504 張一次攤開，手機上會有 75 萬 px 高
+ const fill=d=>{if(d.dataset.full)return;d.dataset.full='1';const e=idx.get(d.dataset.card);d.insertAdjacentHTML('beforeend',cardInner(e.card)+`<div class="card-foot"><button class="btn solid" data-cardkey="${escapeHtml(e.key)}">練這 ${e.ids.length} 題 →</button></div>`);fx.decorateFeedback(d);d.querySelector('[data-cardkey]').onclick=()=>practiceCard(e)};
+ $$('#cardsList details').forEach(d=>d.querySelector('summary').addEventListener('click',()=>fill(d)));
+ if(rows.length===1){const d=$('#cardsList details');fill(d);d.open=true}}
+function practiceCard(e){const pool=e.ids.map(qById).filter(Boolean);if(!pool.length)return toast('找不到對應題目');startSession(pool,'concept',`概念卡：${e.card.zh||e.key}`,false)}
 function renderConceptLinks(q){const key=fcKey(q.fc_ref);if(!key)return'';const related=questions.filter(x=>x.id!==q.id&&fcKey(x.fc_ref)===key),years=new Set([q,...related].map(x=>x.year));if(!related.length)return'';const done=new Map(state.attempts.map(a=>[a.id,a]));return`<section class="concept-links"><span class="lbl">這個考點 ${years.size} 年考過 ${related.length+1} 次</span><div class="link">${related.slice(0,8).map(x=>`<div class="lrow"><span>${escapeHtml(paperLabel(x))}　${escapeHtml(x.stem.slice(0,35))}</span><em>${done.has(x.id)?(done.get(x.id).correct?'你答對了':'曾答錯'):'還沒做過'}</em></div>`).join('')}</div></section>`}
 function formatFcRef(ref){const volume=ref.volume||ref.book||ref['冊別']||'',chapter=ref.chapter||ref['章節']||ref.specialty||'',page=ref.page||ref['頁次']||'';return`<div class="ref"><span class="lbl">FC 原文</span><br><b>${escapeHtml(volume)} · ${escapeHtml(chapter)} · <span class="fc-page" title="長按可複製">p.${escapeHtml(page)}</span></b></div>`}
 function jump(index){commitQuestionTime();session.index=index;session.enteredAt=Date.now();renderQuestion();$('#quizView').scrollIntoView()}function navigate(d){const n=session.index+d;if(n>=0&&n<session.ids.length)jump(n)}
@@ -476,6 +477,13 @@ function authError(e){
  return c||'登入失敗';
 }
 async function signOut(){if(firebase)await firebase.fbSignOut(firebase.auth);$('#accountDialog').close()}
-async function syncToCloud(){if(currentUser&&firebase)try{await firebase.setDoc(firebase.doc(firebase.db,'users',currentUser.uid),{...state,updatedAt:new Date().toISOString()},{merge:true})}catch{toast('雲端同步失敗，本機資料已保留')}}
-async function mergeCloud(){try{const snap=await firebase.getDoc(firebase.doc(firebase.db,'users',currentUser.uid));if(snap.exists()){const cloud=snap.data(),look=(cloud.look||0)>=LOOK?{}:{theme:state.theme,look:LOOK};state={...state,...cloud,...look,attempts:dedupe([...state.attempts,...(cloud.attempts||[])],a=>a.id+'|'+a.at),exams:dedupe([...state.exams,...(cloud.exams||[])],e=>e.id),wrong:{...(cloud.wrong||{}),...state.wrong},flags:{...(cloud.flags||{}),...state.flags},notes:{...(cloud.notes||{}),...state.notes},highlights:{...(cloud.highlights||{}),...(state.highlights||{})},noteLevels:{...(cloud.noteLevels||{}),...state.noteLevels},conquered:{...(cloud.conquered||{}),...state.conquered},srs:{...(cloud.srs||{}),...state.srs},dailyCompletions:{...(cloud.dailyCompletions||{}),...state.dailyCompletions}};saveState();setTheme(state.theme,false);renderHome()}await syncToCloud()}catch{toast('讀取雲端資料失敗')}}function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
+// 雲端同步兩條規矩：
+// 1. 還沒成功讀過雲端就不准寫。否則新裝置讀取失敗後答一題，就會用本機那份蓋掉雲端的作答紀錄。
+// 2. 一次上傳是整包紀錄，所以連續作答合併成一次；切到背景時立刻送出。
+let cloudReady='',cloudBusy=false,syncTimer=0,mergeWarned=false;
+function queueSync(){if(!currentUser||!firebase)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,4000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&syncTimer)syncToCloud()});
+async function syncToCloud(){clearTimeout(syncTimer);syncTimer=0;if(!currentUser||!firebase)return;if(cloudReady!==currentUser.uid)return mergeCloud();try{await firebase.setDoc(firebase.doc(firebase.db,'users',currentUser.uid),{...state,updatedAt:new Date().toISOString()},{merge:true})}catch{toast('雲端同步失敗，本機資料已保留')}}
+async function mergeCloud(){if(cloudBusy)return;cloudBusy=true;const uid=currentUser.uid;let ok=false;try{const snap=await firebase.getDoc(firebase.doc(firebase.db,'users',uid));if(currentUser?.uid!==uid)return;if(snap.exists()){const cloud=snap.data(),look=(cloud.look||0)>=LOOK?{}:{theme:state.theme,look:LOOK};state={...state,...cloud,...look,attempts:dedupe([...state.attempts,...(cloud.attempts||[])],a=>a.id+'|'+a.at),exams:dedupe([...state.exams,...(cloud.exams||[])],e=>e.id),wrong:{...(cloud.wrong||{}),...state.wrong},flags:{...(cloud.flags||{}),...state.flags},notes:{...(cloud.notes||{}),...state.notes},highlights:{...(cloud.highlights||{}),...(state.highlights||{})},noteLevels:{...(cloud.noteLevels||{}),...state.noteLevels},conquered:{...(cloud.conquered||{}),...state.conquered},srs:{...(cloud.srs||{}),...state.srs},dailyCompletions:{...(cloud.dailyCompletions||{}),...state.dailyCompletions}};saveState();setTheme(state.theme,false);renderHome()}cloudReady=uid;ok=true;mergeWarned=false}catch{if(!mergeWarned)toast('讀不到雲端資料，紀錄先存在這台，稍後再試');mergeWarned=true}finally{cloudBusy=false}if(ok)await syncToCloud();else if(currentUser)queueRetry()}
+function queueRetry(){clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,30000)}function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
 boot();
