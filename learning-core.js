@@ -2,7 +2,8 @@ export const SRS_INTERVALS=[1,3,7,21],SPEED_TARGET=90;
 export function localDateKey(value=new Date()){const d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 export function addLocalDays(key,days){const[y,m,d]=key.split('-').map(Number);return localDateKey(new Date(y,m-1,d+days))}
 export function daysBetween(a,b){const p=s=>s.split('-').map(Number),x=p(a),y=p(b);return Math.round((Date.UTC(x[0],x[1]-1,x[2])-Date.UTC(y[0],y[1]-1,y[2]))/86400000)}
-export function updateSrs(record,correct,today=localDateKey(),attempt={}){const old=record||{stage:0,due:today,streak:0,history:[]},history=[...(old.history||[]),{date:today,correct,...attempt}];if(!correct)return{stage:1,due:addLocalDays(today,1),streak:0,history};if(!record)return null;if(old.stage===21&&old.streak>=1)return{...old,graduated:true,graduatedAt:today,streak:old.streak+1,history};const i=Math.max(0,SRS_INTERVALS.indexOf(old.stage)),stage=SRS_INTERVALS[Math.min(i+1,3)];return{stage,due:addLocalDays(today,stage),streak:old.streak+1,history}}
+// 不留 history：作答紀錄裡都有，重存一份會讓手機的儲存空間提早爆掉
+export function updateSrs(record,correct,today=localDateKey()){const old=record||{stage:0,due:today,streak:0};if(!correct)return{stage:1,due:addLocalDays(today,1),streak:0};if(!record)return null;if(old.stage===21&&old.streak>=1)return{...old,graduated:true,graduatedAt:today,streak:old.streak+1};const i=Math.max(0,SRS_INTERVALS.indexOf(old.stage)),stage=SRS_INTERVALS[Math.min(i+1,3)];return{stage,due:addLocalDays(today,stage),streak:old.streak+1}}
 // 桶子用「區間」不是「剛好等於」：due 是 today+stage，所以剛排進去時 d 正好是 1/3/7/21，
 // 但每過一天 d 就少 1——原本只收 d===3/7/21，等於 d 是 2、4、5、6、8…20 的題目
 // 完全不會出現在任何桶子裡，佇列面板在大多數日子都少報。2026-09-06 改成互斥區間，

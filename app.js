@@ -1,7 +1,8 @@
 import { firebaseConfig, firebaseEnabled } from './config.js';
 import * as fx from './fx.js?v=1';
 import {initBooks} from './books.js?v=5';
-import {addLocalDays,buildDailyPlan,classifyQuestion,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=9';
+import {addLocalDays,buildDailyPlan,classifyQuestion,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=10';
+import {baseOf,CLOUD_FIELDS,fromCloud,mergeStates,stripHistory,toCloud} from './sync-core.js?v=1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY='fc-quiz-state-v2',SESSION_KEY='fc-quiz-session-v2',SETTINGS_KEY='fc-quiz-settings',THEME_KEY='fc-quiz-theme';
 const ASSET_BASE='./';
@@ -35,8 +36,11 @@ let filters={years:new Set(),sessions:new Set(),subjects:new Set(),specialties:n
 let settings={count:20,reveal:'instant',random:true,weak:false,timed:false};
 try{settings={...settings,...JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')}}catch{}
 function defaultState(){return{attempts:[],wrong:{},exams:[],conquered:{},flags:{},notes:{},noteLevels:{},highlights:{},srs:{},examDate:'',dailyCompletions:{},theme:'room'}}
-function loadState(){try{return{...defaultState(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}}catch{return defaultState()}}
-function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));queueSync()}
+function loadState(){try{const s={...defaultState(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')};s.srs=stripHistory(s.srs);return s}catch{return defaultState()}}
+let stateRev=0,storageWarned=false;
+function saveState(){stateRev++;storeState();queueSync()}
+// 存不進去時不能丟例外：會卡住作答流程，而且使用者不知道紀錄沒存到
+function storeState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));storageWarned=false}catch{if(!storageWarned)toast('這台的儲存空間滿了，新的紀錄存不進去。請先到帳號選單匯出備份');storageWarned=true}}
 // 未完成的練習存 localStorage（2026-12-22；原本是 sessionStorage，手機把 App 收掉就整卷不見）。
 // temp＝搜尋／註記這種只看一題的，不可以蓋掉還沒交的卷。
 function saveSession(){if(!session||session.temp)return;if(session.submitted||sessionDone(session)){localStorage.removeItem(SESSION_KEY);return}session.savedAt=Date.now();try{localStorage.setItem(SESSION_KEY,JSON.stringify(session))}catch{}}
@@ -251,20 +255,15 @@ function importBackup(file){const r=new FileReader();
   const s=data&&data.state;
   if(!s||!Array.isArray(s.attempts))return toast('這不是科內考古的備份檔');
   // 合併而不是覆蓋：同一題在兩邊都做過時，用 id+時間戳去重，兩邊的紀錄都留著。
+  // resetAt 要清掉，否則「重設後再匯入」的舊紀錄會在下次同步被當成重設前的而刪除。
   const before=state.attempts.length;
-  state={...state,...s,look:LOOK,theme:state.theme,
-   attempts:dedupe([...state.attempts,...s.attempts],a=>a.id+'|'+a.at),
-   exams:dedupe([...(state.exams||[]),...(s.exams||[])],e=>e.id),
-   wrong:{...(s.wrong||{}),...state.wrong},flags:{...(s.flags||{}),...state.flags},
-   notes:{...(s.notes||{}),...state.notes},noteLevels:{...(s.noteLevels||{}),...state.noteLevels},highlights:{...(s.highlights||{}),...state.highlights},
-   srs:{...(s.srs||{}),...state.srs},conquered:{...(s.conquered||{}),...state.conquered},
-   dailyCompletions:{...(s.dailyCompletions||{}),...state.dailyCompletions}};
+  state={...mergeStates({...state,resetAt:''},{...fromCloud(s,qById,classifyQuestion),resetAt:''},null),look:LOOK,theme:state.theme};
   saveState();setTheme(state.theme,false);renderHome();
   toast(`已匯入：作答紀錄 ${before} → ${state.attempts.length} 筆`)};
  r.readAsText(file)}
 function resetStats(){
  if(!confirm('確定要清除所有作答紀錄、錯題本、複習進度與模擬考成績？\n主題與考試日期會保留。此動作無法復原。'))return;
- const keep={look:LOOK,theme:state.theme,examDate:state.examDate};
+ const keep={look:LOOK,theme:state.theme,examDate:state.examDate,resetAt:new Date().toISOString()};
  state={...defaultState(),...keep};
  localStorage.removeItem(SESSION_KEY);session=null;
  saveState();if(currentUser)syncToCloud();
@@ -442,7 +441,7 @@ function renderWeakCards(){const box=$('#weakCards');if(!box)return;
    :'<p class="tiny">還沒有任何概念卡累積到 3 題作答。</p>');$$('[data-weak]').forEach(b=>b.onclick=()=>{cardFilter.q=b.dataset.weak.toLowerCase();cardFilter.spec='';$('#cardSearch').value=b.dataset.weak;openCards()})})}
 function openImage(src){$('#largeImage').src=src;$('#imageDialog').showModal()}
 function registerServiceWorker(){if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})}
-async function initFirebase(){ $('#firebaseNotice').textContent=firebaseEnabled?'用 Google 或 Apple 登入，主題與進度會跨裝置同步。':'Firebase 尚未設定，目前使用訪客模式。';if(!firebaseEnabled){['#googleButton','#appleButton'].forEach(k=>{const b=$(k);if(b)b.disabled=true});return}try{const [{initializeApp},{getAuth,onAuthStateChanged,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut:fbSignOut},{getFirestore,doc,setDoc,getDoc}]=await Promise.all([import('https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js')]);const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);firebase={auth,db,doc,setDoc,getDoc,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,fbSignOut};onAuthStateChanged(auth,handleUser);getRedirectResult(auth).catch(()=>{})}catch(e){$('#authMessage').textContent='Firebase 初始化失敗：'+(e&&(e.code||e.message)||'未知錯誤');console.error('[firebase init]',e)}}
+async function initFirebase(){ $('#firebaseNotice').textContent=firebaseEnabled?'用 Google 或 Apple 登入，主題與進度會跨裝置同步。':'Firebase 尚未設定，目前使用訪客模式。';if(!firebaseEnabled){['#googleButton','#appleButton'].forEach(k=>{const b=$(k);if(b)b.disabled=true});return}try{const [{initializeApp},{getAuth,onAuthStateChanged,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut:fbSignOut},{getFirestore,doc,runTransaction,deleteField}]=await Promise.all([import('https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js')]);const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);firebase={auth,db,doc,runTransaction,deleteField,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,fbSignOut};onAuthStateChanged(auth,handleUser);getRedirectResult(auth).catch(()=>{})}catch(e){$('#authMessage').textContent='Firebase 初始化失敗：'+(e&&(e.code||e.message)||'未知錯誤');console.error('[firebase init]',e)}}
 // 2026-09-06 修：這裡本來還去抓 #signInButton／#signUpButton，但登入介面早就換成
 // Google／Apple 兩顆（class="signin-btn"），那兩個 id 在 HTML 裡根本不存在。
 // $() 回 null → .classList 直接丟例外，而且是在 mergeCloud() 之前——
@@ -452,7 +451,7 @@ async function handleUser(user){currentUser=user;
  $('#accountButton').textContent=user?user.email:'訪客';
  $('#signOutButton').classList.toggle('hidden',!user);
  $$('.signin-btn').forEach(b=>b.classList.toggle('hidden',!!user));
- if(user)await mergeCloud()}
+ if(user)await syncToCloud()}
 async function authenticate(kind){
  if(!firebase)return;
  const msg=$('#authMessage'); if(msg)msg.textContent='';
@@ -477,13 +476,28 @@ function authError(e){
  return c||'登入失敗';
 }
 async function signOut(){if(firebase)await firebase.fbSignOut(firebase.auth);$('#accountDialog').close()}
-// 雲端同步兩條規矩：
-// 1. 還沒成功讀過雲端就不准寫。否則新裝置讀取失敗後答一題，就會用本機那份蓋掉雲端的作答紀錄。
-// 2. 一次上傳是整包紀錄，所以連續作答合併成一次；切到背景時立刻送出。
-let cloudReady='',cloudBusy=false,syncTimer=0,mergeWarned=false;
-function queueSync(){if(!currentUser||!firebase)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,4000)}
+// 雲端同步：每次都在同一個交易裡「讀雲端 → 合併 → 寫回」，合併規則在 sync-core.js。
+// 讀不到就不寫，所以不會用這台的紀錄蓋掉雲端；連續作答合併成一次，切到背景時立刻送出。
+const BASE_KEY='fc-sync-base';
+let cloudReady='',cloudBusy=false,syncTimer=0,syncWarned=false;
+function queueSync(ms=4000){if(!currentUser||!firebase)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,ms)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&syncTimer)syncToCloud()});
-async function syncToCloud(){clearTimeout(syncTimer);syncTimer=0;if(!currentUser||!firebase)return;if(cloudReady!==currentUser.uid)return mergeCloud();try{await firebase.setDoc(firebase.doc(firebase.db,'users',currentUser.uid),{...state,updatedAt:new Date().toISOString()},{merge:true})}catch{toast('雲端同步失敗，本機資料已保留')}}
-async function mergeCloud(){if(cloudBusy)return;cloudBusy=true;const uid=currentUser.uid;let ok=false;try{const snap=await firebase.getDoc(firebase.doc(firebase.db,'users',uid));if(currentUser?.uid!==uid)return;if(snap.exists()){const cloud=snap.data(),look=(cloud.look||0)>=LOOK?{}:{theme:state.theme,look:LOOK};state={...state,...cloud,...look,attempts:dedupe([...state.attempts,...(cloud.attempts||[])],a=>a.id+'|'+a.at),exams:dedupe([...state.exams,...(cloud.exams||[])],e=>e.id),wrong:{...(cloud.wrong||{}),...state.wrong},flags:{...(cloud.flags||{}),...state.flags},notes:{...(cloud.notes||{}),...state.notes},highlights:{...(cloud.highlights||{}),...(state.highlights||{})},noteLevels:{...(cloud.noteLevels||{}),...state.noteLevels},conquered:{...(cloud.conquered||{}),...state.conquered},srs:{...(cloud.srs||{}),...state.srs},dailyCompletions:{...(cloud.dailyCompletions||{}),...state.dailyCompletions}};saveState();setTheme(state.theme,false);renderHome()}cloudReady=uid;ok=true;mergeWarned=false}catch{if(!mergeWarned)toast('讀不到雲端資料，紀錄先存在這台，稍後再試');mergeWarned=true}finally{cloudBusy=false}if(ok)await syncToCloud();else if(currentUser)queueRetry()}
-function queueRetry(){clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,30000)}function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
+function syncBase(uid){try{const b=JSON.parse(localStorage.getItem(BASE_KEY)||'null');return b&&b.uid===uid?b.base:null}catch{return null}}
+async function syncToCloud(){
+ clearTimeout(syncTimer);syncTimer=0;if(!currentUser||!firebase)return;if(cloudBusy)return queueSync();
+ cloudBusy=true;const uid=currentUser.uid,rev=stateRev,start=JSON.parse(JSON.stringify(state)),base=syncBase(uid);let again=0;
+ try{
+  const ref=firebase.doc(firebase.db,'users',uid);
+  const merged=await firebase.runTransaction(firebase.db,async t=>{const snap=await t.get(ref),m=snap.exists()?mergeStates(start,fromCloud(snap.data(),qById,classifyQuestion),base):start;
+   // attempts、srs 是舊格式欄位，內容已併入 attemptsV2、srsV2
+   t.set(ref,{...toCloud(m,qById),attempts:firebase.deleteField(),srs:firebase.deleteField()},{mergeFields:[...CLOUD_FIELDS,'attempts','srs']});return m});
+  if(currentUser?.uid!==uid)return;
+  // 交易途中可能又答了題：以出發時的樣子為 base，把途中的變更疊上去
+  if(stateRev===rev)state=merged;else{state=mergeStates(state,merged,baseOf(start));again=4000}
+  storeState();try{localStorage.setItem(BASE_KEY,JSON.stringify({uid,base:baseOf(merged)}))}catch{localStorage.removeItem(BASE_KEY)}
+  if(cloudReady!==uid){cloudReady=uid;setTheme(state.theme,false);renderHome()}
+  syncWarned=false}
+ catch(e){console.warn('sync',e);if(!syncWarned)toast('雲端同步失敗，紀錄先存在這台，稍後再試');syncWarned=true;again=30000}
+ finally{cloudBusy=false;if(again)queueSync(again)}}
+function dedupe(a,key){const s=new Set;return a.filter(x=>{const k=key(x);if(s.has(k))return false;s.add(k);return true})}
 boot();
