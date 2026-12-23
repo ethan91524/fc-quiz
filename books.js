@@ -26,15 +26,17 @@ async function getJSON(url) {
   const j = await r.json(); cache.set(url, j); return j;
 }
 
+export function openBook(name) { want = name; return openBooks(); }
+let want = '';
 async function openBooks() {
   ctx.showView('booksView');
   try { index = index || await getJSON('books/index.json'); }
   catch { $('#bkMain').innerHTML = '<p class="tiny">目錄載不到。第一次使用要連網；之後離線也能讀。</p>'; return; }
   const pos = readPos();
   $('#bkBook').innerHTML = index.books.map(b => `<option value="${esc(b.name)}">${esc(b.title)}（${b.chapters.length} 章）</option>`).join('');
-  const name = book?.name || pos.book || index.books[0].name;
+  const name = want || book?.name || pos.book || index.books[0].name; want = '';
   $('#bkBook').value = name;
-  await loadBook(name, book ? ch : (pos.book === name ? pos.ch : 0));
+  await loadBook(name, book?.name === name ? ch : (pos.book === name ? pos.ch : 0));
 }
 
 async function loadBook(name, chapter) {

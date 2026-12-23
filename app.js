@@ -1,8 +1,8 @@
 import { firebaseConfig, firebaseEnabled } from './config.js';
 import * as fx from './fx.js?v=1';
-import {initBooks} from './books.js?v=5';
-import {addLocalDays,buildDailyPlan,classifyQuestion,daysBetween,dueIds,fcKey,localDateKey,queueBuckets,speedStats,subjectStats,updateSrs} from './learning-core.js?v=10';
-import {baseOf,CLOUD_FIELDS,fromCloud,mergeStates,stripHistory,toCloud} from './sync-core.js?v=2';
+import {initBooks,openBook} from './books.js?v=6';
+import {addLocalDays,buildDailyPlan,buildTimedPlan,classifyQuestion,daysBetween,dueIds,fcKey,localDateKey,queueBuckets,speedStats,specialtyProgress,subjectStats,updateSrs,weakest} from './learning-core.js?v=11';
+import {baseOf,CLOUD_FIELDS,fromCloud,mergeStates,stripHistory,toCloud} from './sync-core.js?v=3';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const STORAGE_KEY='fc-quiz-state-v2',SESSION_KEY='fc-quiz-session-v2',SETTINGS_KEY='fc-quiz-settings',THEME_KEY='fc-quiz-theme';
 const ASSET_BASE='./';
@@ -29,11 +29,18 @@ const SLOGANS=['今天「腎」下幾題？','「血」無止境。','「肌」�
 const YEAR_COLORS={115:'#e6e1d3',114:'#dcd5c2',113:'#cfc8b6',112:'#c2c1b4',111:'#b5bbb3',110:'#a9b5b3',109:'#9dadb0',108:'#91a3aa',107:'#8599a3',106:'#798e9b'};
 const yearColor=y=>YEAR_COLORS[y]||'#cfd6da';
 const LOOK=143;
+const GROUPS={'內科':['心臟內科','感染科','新陳代謝科','腎臟內科','胸腔內科','腸胃內科','免疫風濕科','肝膽內科','血液科','腫瘤科'],
+ '外科':['一般消化外科','外科概論','骨科','泌尿外科','腦神經外科','重建整型外科','心臟血管外科','小兒外科','胸腔外科','內分泌外科','大腸直腸外科','乳房外科'],
+ '婦兒':['小兒科','產科','婦科','生殖內分泌','婦科內視鏡','婦女泌尿'],'其他專科':[]};
+// 沒列到的科（含之後新增的）一律歸到其他專科，不會從畫面上消失
+const groupOf=sp=>Object.keys(GROUPS).find(g=>GROUPS[g].includes(sp))||'其他專科';
+const specName=sp=>String(sp).replace(/（FC 例外）$/,'');
+const wide=matchMedia('(min-width:1000px)');
 const sessionSlogan=SLOGANS[Math.floor(Math.random()*SLOGANS.length)];
 const STATUS=[['new','沒做過'],['wrong','做錯過'],['flagged','已標記'],['noted','有註記'],['figure','有附圖'],['bonus','送分／複選'],['outdated','⚠ 答案依當年標準'],['updated','ℹ 指引更新']];
 let questions=[],state=loadState(),session=null,timer=null,currentUser=null,firebase=null,touchStart=null;
 let filters={years:new Set(),sessions:new Set(),subjects:new Set(),specialties:new Set(),statuses:new Set()};
-let settings={count:20,reveal:'instant',random:true,weak:false,timed:false};
+let settings={count:20,reveal:'instant',random:true,weak:false,timed:false,sure:true,minutes:30};
 try{settings={...settings,...JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')}}catch{}
 function defaultState(){return{attempts:[],wrong:{},exams:[],conquered:{},flags:{},notes:{},noteLevels:{},highlights:{},srs:{},examDate:'',dailyCompletions:{},theme:'room'}}
 function loadState(){try{const s={...defaultState(),...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')};s.srs=stripHistory(s.srs);return s}catch{return defaultState()}}
@@ -48,9 +55,9 @@ function answeredCount(s){return Object.keys(s.answers||{}).length}
 function sessionDone(s){return !s.batch&&answeredCount(s)>=s.ids.length}
 function savedSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY));return s?.ids?.length&&!s.submitted&&answeredCount(s)&&!sessionDone(s)&&s.ids.every(id=>qById(id))?s:null}catch{return null}}
 // 離開作答畫面：進度留著，首頁可以接著做。已交卷的不動，讓「上一頁」還回得到成績。
-function leaveSession(quiet){if(!session||session.submitted)return;stopTimer();commitQuestionTime();const keep=!session.temp&&answeredCount(session)&&!sessionDone(session);saveSession();if(!session.temp&&!answeredCount(session))localStorage.removeItem(SESSION_KEY);session=null;if(keep&&!quiet)toast('進度已保留，可以從首頁接著做')}
+function leaveSession(quiet){if(!session||session.submitted)return;stopTimer();commitQuestionTime();const keep=!session.temp&&answeredCount(session)&&!sessionDone(session);saveSession();if(!session.temp&&!answeredCount(session))localStorage.removeItem(SESSION_KEY);session=null;if(keep&&!quiet)toast('進度已保留，之後可以接著做')}
 function resumeSession(){const s=savedSession();if(!s)return renderResume();s.startedAt+=Date.now()-(s.savedAt||Date.now());s.enteredAt=Date.now();session=s;showView('quizView');startTimer();renderQuestion()}
-function renderResume(){const box=$('#resumeCard');if(!box)return;const s=savedSession();box.classList.toggle('hidden',!s);if(!s)return;const n=answeredCount(s);box.innerHTML=`<div><span class="lbl">還沒做完</span><b>${escapeHtml(s.title)}</b><span class="tiny">已作答 ${n}／${s.ids.length} 題${s.batch?'，尚未交卷':''}</span><i style="--w:${Math.round(n/s.ids.length*100)}%"></i></div><button class="btn solid" id="resumeGo">繼續 →</button><button class="btn" id="resumeDrop">放棄</button>`;$('#resumeGo').onclick=resumeSession;$('#resumeDrop').onclick=()=>{if(s.batch&&!confirm(`放棄「${s.title}」？已作答的 ${n} 題不會計分。`))return;localStorage.removeItem(SESSION_KEY);renderResume()}}
+function renderResume(){const s=savedSession();$$('[data-resume]').forEach(box=>{box.classList.toggle('hidden',!s);if(!s)return;const n=answeredCount(s);box.innerHTML=`<div><small>還沒做完</small><b>${escapeHtml(s.title)}</b><i style="--w:${Math.round(n/s.ids.length*100)}%"></i><small>做了 ${n} / ${s.ids.length} 題${s.batch?'，還沒交卷':''}</small></div><button class="btn" data-go>繼續</button><button class="u-txt" data-drop>放棄</button>`;box.querySelector('[data-go]').onclick=resumeSession;box.querySelector('[data-drop]').onclick=()=>{if(s.batch&&!confirm(`放棄「${s.title}」？已作答的 ${n} 題不會計分。`))return;localStorage.removeItem(SESSION_KEY);renderResume()}})}
 function escapeHtml(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(el.t);el.t=setTimeout(()=>el.classList.remove('show'),2200)}
 // 迴圈條件原本是 `i`，空陣列時 i 從 -1 開始且 -1 是 truthy，會一路往負數跑，
@@ -67,7 +74,7 @@ function themeMenu(open){const m=$('#themeMenu'),t=$('#themeToggle');if(!m||!t)r
 function adoptLook(){if((state.look||0)>=LOOK)return;const old=localStorage.getItem(THEME_KEY),dark=old?['room','night','term'].includes(old):matchMedia('(prefers-color-scheme: dark)').matches;state.look=LOOK;state.theme=dark?'dignight':'dig';localStorage.setItem(THEME_KEY,state.theme);localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}
 async function boot(){adoptLook();setTheme(localStorage.getItem(THEME_KEY)||state.theme||'dig',false);bindEvents();try{const r=await fetch(`${ASSET_BASE}questions.json`);if(!r.ok)throw Error(`HTTP ${r.status}`);questions=await r.json();if(questions.length!==6400)throw Error(`題庫只有 ${questions.length} 題`);initFilters();renderHome();showView('homeView');registerServiceWorker();loadExams();initFirebase()}catch(e){$('#loadingView').innerHTML=`<b>題庫載入失敗</b><span class="tiny">${escapeHtml(e.message)}</span>`}}
 function bindEvents(){
-  $$('[data-set]').forEach(b=>b.onclick=()=>setTheme(b.dataset.set));$$('[data-go-home]').forEach(b=>b.onclick=goHome);
+  $$('[data-set]').forEach(b=>b.onclick=()=>setTheme(b.dataset.set));$$('[data-open]').forEach(b=>b.onclick=()=>openView(b.dataset.open));
   const tt=$('#themeToggle');if(tt)tt.onclick=e=>{e.stopPropagation();themeMenu()};
   // 點外面或按 Esc 收起主題選單
   document.addEventListener('click',e=>{if(!e.target.closest('.switch'))themeMenu(false)});
@@ -75,19 +82,13 @@ function bindEvents(){
   const rs=$('#resetStatsButton');if(rs)rs.onclick=resetStats;
   const eb=$('#exportButton');if(eb)eb.onclick=exportBackup;
   const ii=$('#importInput');if(ii)ii.onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)importBackup(f);e.target.value=''};
-  $$('[data-select]').forEach(b=>b.onclick=()=>toggleAll(b.dataset.select));$$('[data-reveal]').forEach(b=>b.onclick=()=>{settings.reveal=b.dataset.reveal;renderControls()});$$('[data-setting]').forEach(b=>b.onclick=()=>{settings[b.dataset.setting]=!settings[b.dataset.setting];renderControls()});
-  $('#countSlider').oninput=e=>{settings.count=Number(e.target.value);renderControls()};$('#startButton').onclick=startPractice;$('#mockButton').onclick=openMock;$('#wrongButton').onclick=startWrong;$('#analysisButton').onclick=renderAnalysis;$$('[data-tab]').forEach(b=>b.onclick=()=>$('#'+b.dataset.tab).click());$('#barStart').onclick=startPractice;$('#barSetup').onclick=()=>$('#homeView .side').scrollIntoView({behavior:'smooth'});watchStartBar();window.addEventListener('popstate',onPop);const keepNow=()=>{if(session&&!session.submitted&&!session.pausedAt){commitQuestionTime();saveSession()}};window.addEventListener('pagehide',keepNow);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepNow()});$('#pauseButton').onclick=pauseSession;$('#pauseDialog').addEventListener('close',unpause);$('#pauseGo').onclick=()=>$('#pauseDialog').close();$('#startReviewButton').onclick=startDueReview;$('#startPlanButton').onclick=startDailyPlan;$('#examDateButton').onclick=openExamDate;$('#saveExamDate').onclick=saveExamDate;
-  {const sb=$('#soundButton');if(sb){const sync=()=>{sb.setAttribute('aria-pressed',String(fx.soundOn()));sb.textContent='♪';sb.title=fx.soundOn()?'音效開':'音效關';sb.setAttribute('aria-label',sb.title)};sync();sb.onclick=()=>{fx.setSound(!fx.soundOn());sync()}}}
-  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,getHL:k=>(state.highlights||{})[k]||[],setHL:(k,v)=>{state.highlights=state.highlights||{};if(v.length)state.highlights[k]=v;else delete state.highlights[k];saveState()},label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;cardFilter.limit=40;clearTimeout(cardFilter.t);cardFilter.t=setTimeout(renderCardsView,120)};
+  $$('[data-clear]').forEach(b=>b.onclick=()=>{filters[b.dataset.clear].clear();renderFilters()});$$('[data-reveal]').forEach(b=>b.onclick=()=>{settings.reveal=b.dataset.reveal;renderControls()});$$('[data-setting]').forEach(b=>b.onclick=()=>{settings[b.dataset.setting]=!settings[b.dataset.setting];renderControls()});
+  $('#countSlider').oninput=e=>{settings.count=Number(e.target.value);renderControls()};$('#startButton').onclick=startPractice;$('#mockButton').onclick=openMock;$('#wrongButton').onclick=startWrong;$('#analysisButton').onclick=renderAnalysis;window.addEventListener('popstate',onPop);const keepNow=()=>{if(session&&!session.submitted&&!session.pausedAt){commitQuestionTime();saveSession()}};window.addEventListener('pagehide',keepNow);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepNow()});$('#pauseButton').onclick=pauseSession;$('#pauseDialog').addEventListener('close',unpause);$('#pauseGo').onclick=()=>$('#pauseDialog').close();$('#startReviewButton').onclick=startDueReview;$('#homeGo').onclick=startToday;$('#homeQuota').onclick=startDailyPlan;$('#heroExam').onclick=openExamDate;$('#saveExamDate').onclick=saveExamDate;
+  {const sb=$('#soundButton');if(sb){const sync=()=>{sb.setAttribute('aria-pressed',String(fx.soundOn()));sb.textContent=fx.soundOn()?'音效開著':'音效關著'};sync();sb.onclick=()=>{fx.setSound(!fx.soundOn());sync()}}}
+  $('#cardsButton').onclick=openCards;initBooks({showView,escapeHtml,toast,getHL:k=>(state.highlights||{})[k]||[],setHL:(k,v)=>{state.highlights=state.highlights||{};if(v.length)state.highlights[k]=v;else delete state.highlights[k];saveState()},label:id=>{const q=qById(id);return q?paperLabel(q):id},status:id=>{if(!qById(id))return'';const a=[...state.attempts].reverse().find(x=>x.id===id);return a?(a.correct?'ok':'no'):'new'},openQuestions:(ids,title)=>{const pool=ids.map(qById).filter(Boolean);if(!pool.length)return toast('題庫裡找不到這幾題');startSession(pool,'book',title,false)}});$('#cardSpec').onchange=e=>{cardFilter.spec=e.target.value;cardFilter.group='';cardFilter.limit=40;renderCardsView()};$('#cardSearch').oninput=e=>{cardFilter.q=e.target.value;cardFilter.limit=40;clearTimeout(cardFilter.t);cardFilter.t=setTimeout(renderCardsView,120)};
   $('#searchButton').onclick=()=>{$('#searchDialog').showModal();$('#searchInput').focus()};$('#searchInput').oninput=()=>{clearTimeout(renderSearch.t);renderSearch.t=setTimeout(renderSearch,140)};const se=$('#searchInExpl');if(se)se.onchange=renderSearch;$$('dialog [data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $('#accountButton').onclick=()=>$('#accountDialog').showModal();$('#googleButton').onclick=()=>authenticate('google');$('#appleButton').onclick=()=>authenticate('apple');$('#signOutButton').onclick=signOut;
-  $('#exitQuiz').onclick=goHome;$('#prevButton').onclick=()=>navigate(-1);$('#nextButton').onclick=()=>nextAction();$('#submitButton').onclick=submitSession;(function(){const nav=$('#qnav'),btn=$('#qnavToggle');
- if(!nav||!btn)return;
- const apply=v=>{nav.classList.toggle('collapsed',v);btn.textContent=v?'展開':'收合';
-   btn.setAttribute('aria-expanded',String(!v));localStorage.setItem('fc-qnav',v?'1':'0')};
- apply(localStorage.getItem('fc-qnav')==='1');
- btn.onclick=()=>apply(!nav.classList.contains('collapsed'));
-})();
+  $('#exitQuiz').onclick=exitSession;$('#resultDone').onclick=exitSession;$('#prevButton').onclick=()=>navigate(-1);$('#nextButton').onclick=()=>nextAction();$('#guessButton').onclick=()=>commitAnswer(true);$('#sureButton').onclick=()=>commitAnswer(false);$('#submitButton').onclick=()=>session?.review?showResults():submitSession();$('#qnavToggle').onclick=()=>showQnav(!$('#questionCard').classList.contains('nav-open'));wide.addEventListener('change',()=>{if(session&&document.body.dataset.view==='quizView')renderQuestion()});
 $('#flagButton').onclick=toggleFlag;$('#noteButton').onclick=openNote;$$('[data-qlevel]').forEach(b=>b.onclick=()=>quickLevel(b.dataset.qlevel));$('#saveNote').onclick=saveNote;$$('[data-level]').forEach(b=>b.onclick=()=>setNoteLevel(b.dataset.level));$('#reviewButton').onclick=()=>startReview(false);$('#reviewWrongButton').onclick=()=>startReview(true);$('#redoWrongButton').onclick=redoWrong;
   $('#installNote button').onclick=()=>{$('#installNote').remove();localStorage.setItem('fc-install-note','dismissed')};$('#closeImage').onclick=()=>$('#imageDialog').close();$('#imageDialog').onclick=e=>{if(e.target===$('#imageDialog'))e.currentTarget.close()};
   document.addEventListener('keydown',keyboard);$('#questionCard').addEventListener('touchstart',e=>{const t=e.changedTouches[0];touchStart=e.touches.length>1||e.target.closest('.ctable')?null:{x:t.screenX,y:t.screenY}},{passive:true});$('#questionCard').addEventListener('touchend',e=>{if(!touchStart)return;const t=e.changedTouches[0],dx=t.screenX-touchStart.x,dy=t.screenY-touchStart.y;touchStart=null;if(Math.abs(dx)>75&&Math.abs(dx)>2*Math.abs(dy)&&!String(getSelection()))navigate(dx>0?-1:1)},{passive:true});
@@ -98,20 +99,17 @@ function initFilters(){filters.years=new Set();filters.sessions=new Set();filter
 function chip(group,value,label,count,on=true,done=null){return`<button class="chip ${on?'on':''}${count===0?' dim':''}${done==null?'':' tile'}" aria-pressed="${on}"${done==null?'':` style="--p:${done}%"`} data-group="${group}" data-value="${escapeHtml(value)}"><i>✓</i>${escapeHtml(label)}${count==null?'':`<em>${count.toLocaleString()}</em>`}</button>`}
 function renderFilters(){
   const any=(set,v)=>!set.size||set.has(v);const counts=(key,val)=>{const skip={year:'years',session:'sessions',subject:'subjects',specialty:'specialties'}[key];return questions.filter(q=>(skip==='years'||any(filters.years,q.year))&&(skip==='sessions'||any(filters.sessions,q.session))&&(skip==='subjects'||any(filters.subjects,q.subject))&&(skip==='specialties'||any(filters.specialties,q.specialty||'未分類'))&&(key==='specialty'?(q.specialty||'未分類')===val:q[key]===val)).length};
-  const seen=new Set(state.attempts.map(a=>a.id)),tally=k=>{const m=new Map();for(const q of questions){const v=m.get(q[k])||{n:0,d:0};v.n++;if(seen.has(q.id))v.d++;m.set(q[k],v)}return m},byYear=tally('year'),bySpec=tally('specialty'),pct=v=>v&&v.d?Math.max(1.5,v.d/v.n*100).toFixed(1):0;
-  $('#yearChips').classList.toggle('picked',filters.years.size>0);
-  $('#yearChips').innerHTML=[...byYear.keys()].sort((a,b)=>b-a).map((y,i)=>{const v=byYear.get(y),on=filters.years.has(y),c=counts('year',y);return`<button class="st st${i%5}" data-group="years" data-value="${y}" aria-pressed="${on}" aria-label="${y} 年，${c} 題，做過 ${v.d} 題" style="--c:${yearColor(y)};--p:${pct(v)}%;--k:${i}"><svg viewBox="0 0 1200 16" preserveAspectRatio="none" aria-hidden="true"><path d="${WAVES[i%WAVES.length]}"/></svg><b>${y}</b><span class="st-on">✓ 已選</span><span class="st-n">${v.d?`做過 ${v.d}／`:''}${c.toLocaleString()} 題</span></button>`}).join('');
+  const seen=new Set(state.attempts.map(a=>a.id)),tally=k=>{const m=new Map();for(const q of questions){const v=m.get(q[k]||'未分類')||{n:0,d:0};v.n++;if(seen.has(q.id))v.d++;m.set(q[k]||'未分類',v)}return m},byYear=tally('year'),bySpec=tally('specialty'),pct=v=>v&&v.d?Math.max(2,v.d/v.n*100).toFixed(1):0;
+  $$('[data-clear]').forEach(b=>b.classList.toggle('hidden',!filters[b.dataset.clear].size));
+  $('#yearChips').innerHTML=[...byYear.keys()].sort((a,b)=>b-a).map(y=>{const v=byYear.get(y),on=filters.years.has(y);return`<button data-group="years" data-value="${y}" aria-pressed="${on}" aria-label="${y} 年，${counts('year',y)} 題，做過 ${v.d} 題" style="--c:${yearColor(y)};--p:${pct(v)}%"><b>${y}</b><i></i></button>`}).join('');
   $('#sessionChips').innerHTML=[1,2].map(v=>chip('sessions',v,`第 ${v===1?'一':'二'}次`,counts('session',v),filters.sessions.has(v))).join('');
   $('#subjectChips').innerHTML=[...new Set(questions.map(q=>q.subject))].sort((a,b)=>subjectRank(a)-subjectRank(b)).map(v=>chip('subjects',v,v,counts('subject',v),filters.subjects.has(v))).join('');
-  const specialties=[...new Set(questions.map(q=>q.specialty).filter(Boolean))].sort().concat(questions.some(q=>!q.specialty)?['未分類']:[]);$('#specialtyChips').innerHTML=specialties.length?specialties.map(v=>chip('specialties',v,v,counts('specialty',v),filters.specialties.has(v),pct(bySpec.get(v)))).join(''):'<span class="tiny">尚未分類；資料補上後會自動啟用。</span>';
-  $('#statusChips').innerHTML=STATUS.map(([v,l])=>chip('statuses',v,l,statusPool(v).length,filters.statuses.has(v))).join('');$$('[data-group]').forEach(b=>b.onclick=()=>toggleChip(b));updateMatch();try{renderHero()}catch(e){}
+  const byGroup={};for(const sp of bySpec.keys())(byGroup[groupOf(sp)]??=[]).push(sp);
+  $('#specialtyChips').innerHTML=Object.keys(GROUPS).filter(g=>byGroup[g]).map(g=>{const l=byGroup[g].sort((a,b)=>bySpec.get(b).n-bySpec.get(a).n),all=l.every(sp=>filters.specialties.has(sp));return`<section><button class="p-gh" data-allof="${g}" aria-pressed="${all}"><span>${g}</span><small>${all?'取消整組':'選整組'}</small></button><div>${l.map(sp=>{const n=counts('specialty',sp),v=bySpec.get(sp);return`<button class="p-sp${n?'':' dim'}" data-group="specialties" data-value="${escapeHtml(sp)}" aria-pressed="${filters.specialties.has(sp)}" aria-label="${escapeHtml(specName(sp))}，${n} 題，做過 ${v.d} 題" style="--p:${pct(v)}%"><span>${escapeHtml(specName(sp))}</span><em>${n}</em></button>`}).join('')}</div></section>`}).join('');
+  $$('[data-allof]').forEach(b=>b.onclick=()=>{const l=byGroup[b.dataset.allof],off=b.getAttribute('aria-pressed')==='true';l.forEach(sp=>off?filters.specialties.delete(sp):filters.specialties.add(sp));renderFilters()});
+  $('#statusChips').innerHTML=STATUS.map(([v,l])=>chip('statuses',v,l,statusPool(v).length,filters.statuses.has(v))).join('');$$('[data-group]').forEach(b=>b.onclick=()=>toggleChip(b));updateMatch()
 }
-// 地層邊界：四種起伏輪流用
-const WAVES=['M0 16V8C150 0 260 12 420 9S700 1 860 6s240 8 340 2V16Z','M0 16V5C120 12 300 13 470 6S780 3 930 10s200 1 270-3V16Z','M0 16V10C200 3 330 2 520 8s300 6 420-1 180-4 260 2V16Z','M0 16V4C90 3 240 13 400 11S640 2 800 4s280 9 400 4V16Z'];
-function specialtySubjects(sp){const r=new Set();for(const q of questions)if(q.specialty===sp)r.add(q.subject);return r}
-function specialtySubject(sp){const r=specialtySubjects(sp);return r.size===1?[...r][0]:null}
-function toggleChip(b){const group=b.dataset.group,set=filters[group],raw=b.dataset.value,value=['years','sessions'].includes(group)?Number(raw):raw;set.has(value)?set.delete(value):set.add(value);renderFilters()}
-function toggleAll(group){const prop={years:'year',sessions:'session',subjects:'subject',specialties:'specialty'}[group],values=[...new Set(questions.map(q=>q[prop]).filter(v=>v!=null))];filters[group]=filters[group].size===values.length?new Set():new Set(values);renderFilters()}
+function toggleChip(b){const group=b.dataset.group,set=filters[group],raw=b.dataset.value,value=['years','sessions'].includes(group)?Number(raw):raw;set.has(value)?set.delete(value):set.add(value);const ae=document.activeElement===b;renderFilters();if(ae)$$(`[data-group="${group}"]`).find(x=>x.dataset.value===raw)?.focus({preventScroll:true})}
 // 狀態判定集中一份：原本 statusPool 與 filteredQuestions 各寫一串三元運算子，
 // 兩邊必須手動保持同步，而且結尾是「其餘都當 bonus」——多一個狀態就會靜靜地判錯。
 // 2026-09-06 抽成表，順便加上「有註記」。
@@ -127,7 +125,6 @@ const STATUS_TEST={
 function statusCtx(){return{attempted:new Set(state.attempts.map(a=>a.id))}}
 function statusPool(status){const ctx=statusCtx();return questions.filter(q=>Boolean(STATUS_TEST[status]&&STATUS_TEST[status](q,ctx)))}
 function filteredQuestions(){const ctx=statusCtx();const any=(set,v)=>!set.size||set.has(v);return questions.filter(q=>any(filters.years,q.year)&&any(filters.sessions,q.session)&&any(filters.subjects,q.subject)&&any(filters.specialties,q.specialty||'未分類')&&[...filters.statuses].every(s=>Boolean(STATUS_TEST[s]&&STATUS_TEST[s](q,ctx))))}
-function names(set,all,label){return set.size===all.length?'全部':set.size?([...set].join('、')):'不限'}
 function emptyReason(){
  // 交集為 0 時指出是哪一組把題目篩光了，並提供一鍵修正
  // 這裡也要用「空集合＝不設限」，否則預設沒勾任何年度時會誤報是年度把題目篩光了
@@ -141,8 +138,6 @@ function emptyReason(){
   const miss=want.filter(sp=>!bySub.some(q=>q.specialty===sp));
   if(miss.length===want.length)return[`「${want[0]}」的題目不在目前選到的考卷或年度裡`,'specialties'];
  }
- if(!filters.specialties.size)return['一個科別都沒有選到','specialties'];
- if(!filters.subjects.size)return['一個考卷都沒有選到','subjects'];
  if(filters.statuses.size)return['目前的狀態條件（沒做過／做錯過…）沒有符合的題目','statuses'];
  return ['目前的條件組合沒有題目','specialties'];
 }
@@ -160,38 +155,63 @@ function updateMatch(){const pool=filteredQuestions(),max=Math.max(1,pool.length
     renderFilters()};
   }}
 $('#countSlider').max=max;renderControls()}
-function renderControls(){const pool=filteredQuestions(),max=Math.max(1,pool.length);try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch{}$('#barCount').textContent=`符合 ${pool.length.toLocaleString()} 題`;$('#barStart').textContent=`開始 ${Math.min(settings.count,pool.length)} 題 →`;$('#barStart').disabled=!pool.length;const values=[10,20,40,80,max];$('#quickCounts').innerHTML=values.map((v,i)=>`<button data-count="${v}" class="${Math.min(settings.count,max)===v?'on':''}${pool.length&&v>max?' dim':''}">${i===4?'全部':v}</button>`).join('');$$('[data-count]').forEach(b=>b.onclick=()=>{settings.count=Math.min(Number(b.dataset.count)||20,Math.max(1,filteredQuestions().length))||Number(b.dataset.count);renderControls()});$('#countSlider').value=Math.min(settings.count,max);$('#countLabel').textContent=`${Math.min(settings.count,pool.length)} 題`;$$('[data-reveal]').forEach(b=>b.classList.toggle('on',b.dataset.reveal===settings.reveal));$$('[data-setting]').forEach(b=>b.classList.toggle('on',settings[b.dataset.setting]));const ys=[...new Set(questions.map(q=>q.year))],ss=[1,2],subs=[...new Set(questions.map(q=>q.subject))];$('#setupSummary').innerHTML=`<div><span>年度</span><b>${names(filters.years,ys,'年度')}</b></div><div><span>梯次</span><b>${names(filters.sessions,ss,'梯次')}</b></div><div><span>考卷</span><b>${names(filters.subjects,subs,'考卷')}</b></div><div><span>科別</span><b>${filters.specialties.size?`${filters.specialties.size} 科`:'不限'}</b></div><div><span>狀態</span><b>${filters.statuses.size?[...filters.statuses].map(s=>STATUS.find(x=>x[0]===s)[1]).join('、'):'不限'}</b></div><div><span>題數</span><b>${Math.min(settings.count,pool.length)} 題</b></div>`}
-function renderHome(){renderFilters();renderLearningHome();renderResume();{const n=questions.filter(q=>state.wrong[q.id]&&!state.conquered[q.id]).length;$('#wrongButton').textContent=n?`錯題 ${n}`:'錯題'}if(localStorage.getItem('fc-install-note')==='dismissed')$('#installNote')?.remove()}
-function renderLearningHome(){const b=queueBuckets(state.srs),cells=[['today','今天'],['tomorrow','明天'],['3','2–3 天'],['7','4–7 天'],['21','8 天以後']];$('#srsQueue').innerHTML=cells.map(([k,label])=>`<div><b>${b[k]}</b><small class="tiny">${label}</small></div>`).join('');$('#startReviewButton').disabled=!b.today;if(!state.examDate){$('#countdownDays').textContent='—';$('#countdownCopy').textContent='設定日期後自動安排每日進度';$('#homePlan').innerHTML='<p class="tiny">尚未設定考試日期。</p>';$('#startPlanButton').disabled=true;return}const p=currentPlan(),done=state.dailyCompletions[p.today];$('#countdownDays').textContent=p.remainingDays;$('#countdownCopy').textContent=`天 · 還有 ${p.unseen.toLocaleString()} 題沒做過`;$('#homePlan').innerHTML=`<div class="prow"><span class="dt">複習</span><span>今天到期</span><b class="mono">${p.review} 題</b></div><div class="prow"><span class="dt">主攻</span><span>${escapeHtml(p.weak)}</span><b class="mono">${p.attack} 題</b></div><div class="prow"><span class="dt">維持</span><span>${escapeHtml(p.strong)} 隨機</span><b class="mono">${p.maintain} 題</b></div>`;$('#startPlanButton').disabled=Boolean(done)||!p.total;$('#startPlanButton').textContent=done?'今天的配額已完成 ✓':`開始今天的 ${p.total} 題 →`;renderHero()}
-function currentPlan(){return buildDailyPlan({questions,attempts:state.attempts,srs:state.srs,examDate:state.examDate})}
-function renderHero(){
- const p=currentPlan(),done=state.attempts.length,seen=new Set(state.attempts.map(a=>a.id)).size,
-  correct=state.attempts.filter(a=>a.correct).length,
-  due=dueIds(state.srs).length;
- const set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
- set('heroDone',seen.toLocaleString());
- set('heroRate',done?Math.round(correct/done*100)+'%':'—');
- set('heroDue',due);
- set('heroQuota',state.examDate?p.total:'—');
- set('heroDays',state.examDate?p.remainingDays:'—');
- set('heroExamText',state.examDate?'天後考試':'設定考試日期');$('#heroExam').classList.toggle('unset',!state.examDate);
- // 標語每次開 App 抽一次就固定，不要每次重繪都換（重繪很頻繁，會閃）
- set('heroLine', sessionSlogan);
- if(done)fx.playHero($('#hero'),[[$('#heroDone'),seen],[$('#heroRate'),Math.round(correct/done*100),v=>v+'%'],[$('#heroDue'),due]]);else fx.playHero($('#hero'),[]);
- const ex=$('#heroExam'); if(ex)ex.onclick=openExamDate;
- const go=$('#heroGo');
- // 沒設考試日期（或今天配額已完成）時，退回一般練習。
- // 原本退回的是 #randomButton，那個 id 在 HTML 裡不存在，加上 ?. 之後就變成靜靜地什麼都不做——
- // 首頁最大顆的按鈕按了沒反應。2026-09-06 改指向真的存在的 #startButton。
- if(go)go.onclick=()=>{const b=$('#startPlanButton');
-   if(state.examDate&&b&&!b.disabled)b.click(); else $('#startButton')?.click()};
-}
+function pickedText(){const f=filters,j=(set,fmt=x=>x)=>[...set].map(fmt),y=[...f.years].sort((a,b)=>b-a);
+ return{main:[y.length?`${y.join('、')} 年`:'全部年份',f.specialties.size?(f.specialties.size>3?`${f.specialties.size} 科`:j(f.specialties,specName).join('、')):'全部科別'],
+  more:[...j(f.sessions,v=>`第${v===1?'一':'二'}次`),...j(f.subjects),...j(f.statuses,v=>STATUS.find(x=>x[0]===v)[1])]}}
+function renderControls(){const pool=filteredQuestions(),max=Math.max(1,pool.length),n=Math.min(settings.count,pool.length);try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch{}
+ const t=pickedText();$('#setupSummary').textContent=[...t.main,...t.more].join('，');$('#moreSummary').textContent=t.more.join('、')||'梯次、考卷、沒做過、做錯過';
+ $('#modeSummary').textContent=[settings.reveal==='end'?'全部寫完再看':'寫一題看一題',settings.random?'隨機順序':'照題號順序',settings.weak&&'弱科多抽',settings.timed&&'每題 90 秒'].filter(Boolean).join('、');
+ $('#quickCounts').innerHTML=[10,20,40,80,0].map(v=>`<button data-count="${v}" aria-pressed="${v?n===v:n===pool.length&&![10,20,40,80].includes(n)}" ${v>pool.length?'disabled':''}>${v||'全部'}</button>`).join('');
+ $$('[data-count]').forEach(b=>b.onclick=()=>{settings.count=Number(b.dataset.count)||pool.length;renderControls()});
+ $('#countSlider').value=Math.min(settings.count,max);$('#countLabel').textContent=`${n} 題`;
+ $('#startButton').textContent=`開始 ${n} 題`;$('#startButton').disabled=!pool.length;
+ $$('[data-reveal]').forEach(b=>{b.classList.toggle('on',b.dataset.reveal===settings.reveal);b.setAttribute('aria-pressed',b.dataset.reveal===settings.reveal)});$$('[data-setting]').forEach(b=>{b.classList.toggle('on',settings[b.dataset.setting]);b.setAttribute('aria-pressed',settings[b.dataset.setting])})}
+function openPractice(){renderFilters();renderResume();const due=dueIds(state.srs).filter(qById).length,wrong=questions.filter(q=>state.wrong[q.id]&&!state.conquered[q.id]).length;$('#dueCount').textContent=`${due} 題`;$('#startReviewButton').disabled=!due;$('#wrongCount').textContent=`${wrong} 題`;$('#wrongButton').disabled=!wrong;showView('practiceView')}
+function practiceOnly(name){Object.values(filters).forEach(s=>s.clear());(questions.some(q=>q.specialty===name)?filters.specialties:filters.subjects).add(name);openPractice();toast(`已選好「${specName(name)}」，按開始就能練`)}
+
+// ── 首頁 ──
+const currentPlan=()=>buildDailyPlan({questions,attempts:state.attempts,srs:state.srs,examDate:state.examDate});
+const WAVE=i=>{const y=26+i*26.4,a=5+i%3*2;return`M0 ${y}C200 ${y-a*2} 420 ${y+a*1.6} 700 ${y}S1160 ${y-a*1.8} 1440 ${y+a*.5}V300H0Z`};
+function renderHome(){renderResume();renderToday();
+ const seen=new Set(state.attempts.map(a=>a.id)).size,left=state.examDate?daysBetween(state.examDate,localDateKey()):0,cd=$('#heroExam'),pick=/^(\d+)-([12])$/.exec(state.examPick||'');
+ cd.innerHTML=left>0?`<span>距離${pick?` ${pick[1]} 年第${pick[2]==='1'?'一':'二'}次`:'考試'}還有</span><b>${left}</b><span>天</span>`:`<span class="u">${state.examDate?'考試日期已過，重新設定':'設定考試日期'}</span>`;
+ const ys=[...new Set(questions.map(q=>q.year))].sort((a,b)=>b-a);
+ $('#homeStrata').innerHTML=`<svg viewBox="0 0 1440 290" preserveAspectRatio="none" aria-hidden="true">${ys.map((y,i)=>`<path fill="${yearColor(y)}" d="${WAVE(i)}"/>`).join('')}</svg><div class="h-in2">${ys.filter((_,i)=>i%3===0).map((y,i)=>`<span style="top:${((33+i*76.8)/2.9).toFixed(1)}%">${y}</span>`).join('')}<div class="h-pit" style="--h:${(seen/questions.length*89.3).toFixed(2)}%"><p><b>${seen.toLocaleString()} 題</b>${seen?'已經挖到這裡':'從這裡開挖'}，全部 ${questions.length.toLocaleString()} 題</p></div></div>`;
+ // 弱科：還沒有任何一科做滿 20 題時，改列題數最多的科，讓新使用者也有地方開始
+ const prog=specialtyProgress(questions,state.attempts),weak=weakest(prog).slice(0,4),rows=weak.length?weak:[...prog].sort((a,b)=>b.total-a.total).slice(0,4);
+ $('#homeWeak').innerHTML=(weak.length?'':'<p class="u-note">做滿 20 題的科別才會排進來。先從題數最多的開始：</p>')+rows.map(x=>`<button class="u-row" data-spec-go="${escapeHtml(x.name)}"><span>${escapeHtml(specName(x.name))}</span><small>做過 ${x.done} / ${x.total} 題</small><b class="${weak.length&&x.rate<60?'low':''}">${weak.length?`${x.rate}%`:`${x.total} 題`}</b></button>`).join('');
+ $$('#homeWeak [data-spec-go]').forEach(b=>b.onclick=()=>practiceOnly(b.dataset.specGo));
+ const papers=paperList(),n=papers.filter(p=>p.rec).length;$('#homeMockTitle').textContent=`考卷寫完 ${n} / ${papers.length} 份`;$('#homeMock').setAttribute('aria-label',`考卷寫完 ${n} 份，共 ${papers.length} 份，去模擬考`);
+ $('#homeMock').innerHTML=papers.map(p=>`<i class="${p.rec?'dn':p.half?'half':''}" style="--c:${yearColor(p.year)}"></i>`).join('');
+ $('#heroLine').textContent=sessionSlogan;if(localStorage.getItem('fc-install-note')==='dismissed')$('#installNote')?.remove();
+ fx.playHero($('#hero'),[]);homeExtras()}
+// 考點和書目不是開機必需，首頁先畫出來再補
+function homeExtras(){loadConcepts().then(()=>{const rows=[...conceptIndex().values()].sort((a,b)=>b.ids.length-a.ids.length).slice(0,4);
+  $('#homeTops').innerHTML=rows.length&&rows[0].ids.length?rows.map(e=>`<button class="u-row" data-key="${escapeHtml(e.key)}"><span>${escapeHtml(e.card.zh||e.key)}</span><small>${escapeHtml(cardSpecs(e))}</small><b>${e.ids.length} 題</b></button>`).join(''):'<p class="u-note">概念卡還沒載到，連上網路後再開一次。</p>';
+  $$('#homeTops [data-key]').forEach(b=>b.onclick=()=>openCard(b.dataset.key))});
+ fetch(`${ASSET_BASE}books/index.json`).then(r=>r.ok?r.json():Promise.reject()).then(j=>{let last='';try{last=JSON.parse(localStorage.getItem('fc-books-pos'))?.book||''}catch{}
+  const w=b=>b.name===last?1e9:b.chapters.reduce((a,c)=>a+(c.qcount||0),0),bs=[...j.books].sort((a,b)=>w(b)-w(a)).slice(0,6),cs=[114,112,111,110,109,108];
+  $('#homeShelf').innerHTML=bs.map((b,i)=>{const t=b.title.replace(/（.*?）/,'');return`<button data-book="${escapeHtml(b.name)}" class="${t.length>7?'long':''}" style="--c:${yearColor(cs[i])}" aria-label="${escapeHtml(t)}${b.name===last?'，上次讀到這本':''}">${escapeHtml(t)}</button>`}).join('');
+  $$('#homeShelf [data-book]').forEach(b=>b.onclick=()=>openBook(b.dataset.book))}).catch(()=>{$('#homeShelf').innerHTML='<p class="u-note">書目還沒載到，連上網路後再開一次。</p>'})}
+let todayPlan=null;
+function renderToday(){const p=todayPlan=buildTimedPlan({questions,attempts:state.attempts,srs:state.srs,minutes:settings.minutes});
+ $('#homeMins').innerHTML=[15,30,60].map(m=>`<button data-min="${m}" aria-pressed="${settings.minutes===m}"><b>${m}</b>分鐘</button>`).join('');
+ $$('[data-min]').forEach(b=>b.onclick=()=>{settings.minutes=Number(b.dataset.min);try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}catch{}renderToday();$(`[data-min="${settings.minutes}"]`).focus({preventScroll:true})});
+ $('#homePlan').innerHTML=[['review','到期複習'],['weak',`弱科：${specName(p.weak?.name||'')}`],['fresh','沒做過的新題']].filter(([k])=>p.counts[k]).map(([k,l])=>`<li><span>${escapeHtml(l)}</span><b>${p.counts[k]} 題</b></li>`).join('')||'<li><span>題庫都做完了，可以去模擬考或重做錯題</span></li>';
+ $('#homeGo').textContent=p.total?`開始，共 ${p.total} 題`:'今天沒有要排的題目';$('#homeGo').disabled=!p.total;
+ const today=localDateKey(),n=state.attempts.filter(a=>a.at&&localDateKey(a.at)===today).length,q=$('#homeQuota'),d=state.examDate>today?currentPlan():null,done=state.dailyCompletions[today];
+ q.classList.toggle('hidden',!d||!d.total||Boolean(done));if(d)q.textContent=`改照考試日期排，今天 ${d.total} 題`;
+ $('#homeToday').textContent=[n?`今天做了 ${n} 題`:'',done?'今天的配額完成了':''].filter(Boolean).join('，')}
+function startToday(){const p=todayPlan;if(!p?.total)return;
+ // 複習照到期順序取；弱科先出沒做過的；新題隨機
+ const take=(k,ids)=>ids.slice(0,p.counts[k]).map(qById),seen=new Set(state.attempts.map(a=>a.id)),weak=[...shuffle(p.pools.weak.filter(id=>!seen.has(id))),...shuffle(p.pools.weak.filter(id=>seen.has(id)))];
+ startSession([...take('review',p.pools.review),...take('weak',weak),...take('fresh',shuffle(p.pools.fresh))],'today',`今日安排，${p.minutes} 分鐘`,false)}
 // ── 考試日期 ──
 // exams.json 由 tools/update_exams.py 每週從考選部抓。選過官方場次的人只記場次代號，
 // 日期改了會自動跟著更新；自己填的日期 examPick 是空的，不會被動到。
 let examList=null;
 async function loadExams(){if(examList)return examList;try{const r=await fetch(`${ASSET_BASE}exams.json`);if(!r.ok)throw 0;const j=await r.json();examList=j.exams;examList.source=j.source}catch{return[]}followExam();return examList}
-function followExam(){const e=state.examPick&&(examList||[]).find(x=>x.id===state.examPick);if(!e||e.start===state.examDate)return;const had=state.examDate;state.examDate=e.start;saveState();renderLearningHome();renderHero();if(had)toast(`${e.name}考試日期已更新為 ${examDay(e.start)}`)}
+function followExam(){const e=state.examPick&&(examList||[]).find(x=>x.id===state.examPick);if(!e||e.start===state.examDate)return;const had=state.examDate;state.examDate=e.start;saveState();renderHome();if(had)toast(`${e.name}考試日期已更新為 ${examDay(e.start)}`)}
 function examDay(k,short){const[y,m,d]=k.split('-').map(Number),w='日一二三四五六'[new Date(y,m-1,d).getDay()];return`${short?'':y+'/'}${m}/${d}（${w}）`}
 function examReg(e){const t=localDateKey();return t<e.regStart?`報名 ${examDay(e.regStart,1)}–${examDay(e.regEnd,1)}`:t<=e.regEnd?`報名中，到 ${examDay(e.regEnd,1)} 截止`:'報名已截止'}
 async function openExamDate(){const today=localDateKey();$('#examDateInput').min=addLocalDays(today,1);$('#examDateInput').value=state.examPick?'':state.examDate||'';
@@ -201,20 +221,23 @@ async function openExamDate(){const today=localDateKey();$('#examDateInput').min
  $('#examCustom').open=!list.length||!!(state.examDate&&!state.examPick);
  $$('[data-exam]').forEach(b=>b.onclick=()=>{const e=list.find(x=>x.id===b.dataset.exam);setExam(e.start,e.id)});
  if(!$('#examDateDialog').open)$('#examDateDialog').showModal()}
-function setExam(date,pick){state.examDate=date;state.examPick=pick;saveState();$('#examDateDialog').close();renderLearningHome();renderHero();toast('讀書計畫已重算')}
+function setExam(date,pick){state.examDate=date;state.examPick=pick;saveState();$('#examDateDialog').close();renderHome();toast('讀書計畫已重算')}
 function saveExamDate(){const v=$('#examDateInput').value;if(!v||v<=localDateKey())return toast('請選擇未來的日期');setExam(v,'')}
 
-function showView(id){if(id!=='quizView'&&id!=='resultView')leaveSession();document.body.classList.toggle('quizzing',id==='quizView');document.body.dataset.view=id;$$('[data-nav]').forEach(b=>{const on=b.dataset.nav===id;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});if(!history.state?.v)history.replaceState({v:id},'');else if(history.state.v!==id)history.pushState({v:id},'');['loadingView','homeView','quizView','resultView','analysisView','mockView','cardsView','booksView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==id)});window.scrollTo(0,0);
+function showView(id){if(id!=='quizView'&&id!=='resultView')leaveSession();document.body.classList.toggle('quizzing',id==='quizView');document.body.dataset.view=id;$$('[data-nav]').forEach(b=>{const on=b.dataset.nav===id;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});if(!history.state?.v)history.replaceState({v:id},'');else if(history.state.v!==id)history.pushState({v:id},'');['loadingView','homeView','practiceView','quizView','resultView','analysisView','mockView','cardsView','booksView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==id)});window.scrollTo(0,0);
  // 進場動畫：移除再強制 reflow 才會重播（同一個元素連續切換時 class 沒變就不會觸發）
  const cur=$('#'+id);if(cur){cur.classList.remove('view-in');void cur.offsetWidth;cur.classList.add('view-in')}}
 // 返回鍵／返回手勢：回到上一個畫面，而不是直接跳出 App
 function onPop(e){const open=$$('dialog[open]');if(open.length){open.forEach(d=>d.close());history.pushState({v:document.body.dataset.view},'');return}
- const v=e.state?.v||'homeView',home=()=>{history.replaceState({v:'homeView'},'');leaveSession();renderHome();showView('homeView')};
+ const v=e.state?.v||'homeView',home=()=>{history.replaceState({v:'homeView'},'');leaveSession();session=null;renderHome();showView('homeView')};
  if(v==='quizView'){if(session?.review){showView('quizView');return renderQuestion()}return savedSession()?resumeSession():home()}
  if(v==='resultView')return session?.submitted?showResults():home();
- ({mockView:openMock,cardsView:openCards,analysisView:renderAnalysis,booksView:()=>$('#booksButton').click()}[v]||home)()}
-// 手機：主按鈕捲出畫面時，底部才出現開始列
-function watchStartBar(){const bar=$('#startBar'),vis=new Map(),els=[$('#heroGo'),$('#startButton')];const io=new IntersectionObserver(es=>{es.forEach(x=>vis.set(x.target,x.isIntersecting));bar.classList.toggle('show',!els.some(x=>vis.get(x)))},{rootMargin:'0px 0px -70px 0px'});els.forEach(x=>io.observe(x))}
+ if(v==='cardsView'&&e.state?.card)return openCard(e.state.card,true);
+ ({practiceView:openPractice,mockView:openMock,cardsView:openCards,analysisView:renderAnalysis,booksView:()=>$('#booksButton').click()}[v]||home)()}
+function openView(v){({practice:openPractice,mock:openMock,cards:openCards,analysis:renderAnalysis,books:()=>$('#booksButton').click()}[String(v).replace('View','')]||goHome)()}
+function goHome(){stopTimer();leaveSession();session=null;renderHome();showView('homeView')}
+// 離開作答：從哪一頁開始的就回哪一頁
+function exitSession(){const from=session?.from,card=session?.card;stopTimer();leaveSession();session=null;card&&from==='cardsView'?openCard(card):openView(from||'home')}
 
 function weightedSample(pool,count){const rates={};state.attempts.forEach(a=>{const k=a.specialty||a.subject;(rates[k]??={n:0,c:0}).n++;if(a.correct)rates[k].c++});const bag=pool.map(q=>({q,w:1+(rates[q.specialty||q.subject]?1-rates[q.specialty||q.subject].c/rates[q.specialty||q.subject].n:0)}));const out=[];while(bag.length&&out.length<count){let total=bag.reduce((s,x)=>s+x.w,0),r=Math.random()*total,i=0;for(;i<bag.length;i++){r-=bag[i].w;if(r<=0)break}out.push(bag.splice(Math.min(i,bag.length-1),1)[0].q)}return out}
 function startPractice(){let pool=filteredQuestions();if(!pool.length)return toast('目前篩選沒有符合題目');const count=Math.min(settings.count,pool.length);pool=settings.weak?weightedSample(pool,count):settings.random?shuffle(pool).slice(0,count):pool.slice(0,count);startSession(pool,'practice','自訂練習',settings.reveal==='end')}
@@ -224,37 +247,24 @@ function startDueReview(){const ids=new Set(dueIds(state.srs)),pool=questions.fi
 // 所以弱／強科的未做題不夠時，補題會把剛選過的同一題再放一次——同一場配額裡出現重複題。
 // 實測（只留 5 題未做的情境）：修正前 7 題只有 5 個不重複。順便拿掉 attack.includes 的線性搜尋。
 function startDailyPlan(){if(!state.examDate)return openExamDate();const p=currentPlan(),review=new Set(p.reviewIds),seen=new Set(review),unseen=questions.filter(q=>!state.attempts.some(a=>a.id===q.id)&&!seen.has(q.id)),by=k=>unseen.filter(q=>(q.specialty||q.subject||'尚未分類')===k),attack=shuffle(by(p.weak)).slice(0,p.attack);attack.forEach(q=>seen.add(q.id));let maintain=shuffle(by(p.strong).filter(q=>!seen.has(q.id))).slice(0,p.maintain);maintain.forEach(q=>seen.add(q.id));const need=p.attack+p.maintain-attack.length-maintain.length;if(need>0)maintain=maintain.concat(shuffle(unseen.filter(q=>!seen.has(q.id))).slice(0,need));const pool=[...questions.filter(q=>review.has(q.id)),...attack,...maintain];if(!pool.length)return toast('今天沒有待完成題目');startSession(pool,'plan','今天的讀書計畫',false)}
-// 模擬考改成完整頁面（原本是彈窗的下拉選單，看不到哪幾份做過）：
-// 依年度→梯次分組列出 48 份考卷，每份直接顯示做過沒、上次幾分。
+// 模擬考：80 份考卷排成一面牆，每格直接顯示上次幾分。
 // 醫學(三)(四)(五)(六) 的順序不能靠 localeCompare——中文數字排出來是 三五六四
 const SUBJECT_ORDER=['醫學(三)','醫學(四)','醫學(五)','醫學(六)'];
 const subjectRank=s=>{const i=SUBJECT_ORDER.indexOf(s);return i<0?99:i};
-function fillOnce(sel,values,allLabel,fmt=v=>v){const el=$(sel);if(!el||el.dataset.filled)return;
- el.innerHTML=`<option value="">${allLabel}</option>`+values.map(v=>`<option value="${v}">${fmt(v)}</option>`).join('');
- el.dataset.filled='1';el.onchange=openMock}
-function openMock(){
+function paperList(){
  // exams 的 id 是 randomUUID，對不到考卷；用 startMock 寫入的 title 當鍵，取最後一次
- const done=new Map(state.exams.map(e=>[e.title,e]));
- fillOnce('#mockYear',[...new Set(questions.map(q=>q.year))].sort((a,b)=>b-a),'全部年度',v=>`${v} 年`);
- fillOnce('#mockSession',[...new Set(questions.map(q=>q.session))].sort(),'全部梯次',v=>`第 ${v===1?'一':'二'}次`);
- fillOnce('#mockSubject',[...new Set(questions.map(q=>q.subject))].sort((a,b)=>subjectRank(a)-subjectRank(b)),'全部考卷');
- const fy=$('#mockYear')?.value,fs=$('#mockSession')?.value,fb=$('#mockSubject')?.value;
- const papers=[...new Set(questions.map(q=>`${q.year}|${q.session}|${q.subject}`))]
-   .map(k=>{const [year,ses,subject]=k.split('|');return{key:k,year:+year,session:+ses,subject,
-     n:questions.filter(q=>q.year===+year&&q.session===+ses&&q.subject===subject).length}})
-   .filter(p=>(!fy||p.year===+fy)&&(!fs||p.session===+fs)&&(!fb||p.subject===fb))
-   .sort((a,b)=>b.year-a.year||b.session-a.session||subjectRank(a.subject)-subjectRank(b.subject));
- const groups=[...new Set(papers.map(p=>`${p.year}-${p.session}`))];
- $('#mockPapers').innerHTML=groups.map(g=>{const [y,s]=g.split('-');
-  return`<div class="paper-group" style="--yc:${yearColor(+y)}"><div class="paper-group-head"><span class="lbl">${y} 年 第 ${s==='1'?'一':'二'}次</span></div>${
-   papers.filter(p=>`${p.year}-${p.session}`===g).map(p=>{const rec=done.get(`${p.year}-${p.session} · ${p.subject}`);
-    return`<div class="paper-row"><span class="paper-tag">醫師</span><b class="paper-name">${p.year}-${p.session} · 醫師二階 · ${escapeHtml(p.subject)}</b><span class="paper-meta">${p.n} 題</span>${
-     rec?`<span class="paper-score">上次 ${rec.correct}/${rec.total}</span>`:'<span class="paper-score none">未作答</span>'
-    }<button class="btn solid paper-go" data-mock="${p.key}">開始計時 →</button></div>`}).join('')}</div>`}).join('');
- if(!papers.length)$('#mockPapers').innerHTML='<p class="tiny">這個條件下沒有考卷。</p>';
- $$('[data-mock]').forEach(b=>b.onclick=()=>startMock(b.dataset.mock));
- showView('mockView');
-}
+ const done=new Map(state.exams.map(e=>[e.title,e])),s=savedSession(),half=s?.mode==='mock'?s.title:'',m=new Map();
+ for(const q of questions){const key=`${q.year}|${q.session}|${q.subject}`;if(!m.has(key)){const title=`${q.year}-${q.session} · ${q.subject}`;m.set(key,{key,title,year:q.year,session:q.session,subject:q.subject,rec:done.get(title),half:title===half})}}
+ return[...m.values()].sort((a,b)=>b.year-a.year||a.session-b.session||subjectRank(a.subject)-subjectRank(b.subject))}
+let mockSel='';
+function openMock(){const papers=paperList();if(!papers.some(p=>p.key===mockSel&&!p.rec))mockSel=(papers.find(p=>p.half)||papers.find(p=>!p.rec)||papers[0]).key;renderMock();showView('mockView')}
+function renderMock(){const papers=paperList(),n=papers.filter(p=>p.rec).length,subs=[...new Set(papers.map(p=>p.subject))],years=[...new Set(papers.map(p=>p.year))],short=s=>s.replace('醫學(','醫').replace(')','');
+ $('#mockTitle').textContent=`${papers.length} 份考卷，寫完 ${n} 份`;
+ $('#mockPapers').innerHTML=`<span></span>${['第一次','第二次'].map((t,i)=>`<b class="m-ses${i?' gap':''}">${t}</b>`).join('')}<span></span>${[1,2].map(x=>subs.map((b,i)=>`<span class="m-sub${x===2&&!i?' gap':''}">${short(b)}</span>`).join('')).join('')}`+years.map(y=>`<b class="m-year">${y}</b>`+[1,2].map(x=>subs.map((b,i)=>{const p=papers.find(p=>p.year===y&&p.session===x&&p.subject===b);
+  return p?`<button class="m-cell${p.half?' half':p.rec?' dn':''}${x===2&&!i?' gap':''}" data-paper="${p.key}" aria-pressed="${p.key===mockSel}" style="--c:${yearColor(y)}" aria-label="${y} 年第${x===1?'一':'二'}次${b}，${p.half?'寫到一半':p.rec?`${p.rec.score} 分`:'還沒寫'}">${p.half?'半':p.rec?p.rec.score:''}</button>`:'<span></span>'}).join('')).join('')).join('');
+ $$('[data-paper]').forEach(b=>b.onclick=()=>{mockSel=b.dataset.paper;renderMock();$$('[data-paper]').find(x=>x.dataset.paper===mockSel).focus({preventScroll:true})});
+ const p=papers.find(p=>p.key===mockSel);$('#mockPick').innerHTML=`<div><h2>${p.year} 年第${p.session===1?'一':'二'}次　${p.subject}</h2><p>80 題，${p.half?`寫到一半，做了 ${answeredCount(savedSession())} 題`:p.rec?`上次 ${p.rec.score} 分，對 ${p.rec.correct} 題`:'還沒寫過'}</p></div><button class="u-go" id="mockGo">${p.half?'接著寫':p.rec?'再寫一次':'開始寫'}</button>`;
+ $('#mockGo').onclick=()=>p.half?resumeSession():startMock(p.key)}
 function startMock(key){const [year,sessionNo,subject]=key.split('|'),pool=questions.filter(q=>q.year===+year&&q.session===+sessionNo&&q.subject===subject).sort((a,b)=>a.number-b.number);if(pool.length!==80)return toast(`這份試卷有 ${pool.length} 題`);startSession(pool,'mock',`${year}-${sessionNo} · ${subject}`,true)}
 // 重設統計：清作答/錯題/複習/成績，但保留主題、考試日期與登入狀態（那些不是「統計」）
 // ── 備份與還原 ──────────────────────────────────────────────────────────
@@ -287,30 +297,63 @@ function resetStats(){
  saveState();if(currentUser)syncToCloud();
  $('#accountDialog').close();renderHome();goHome();toast('統計資料已重設');
 }
-function startSession(pool,mode,title,batch){leaveSession(true);const old=savedSession(),pending=old&&old.batch,temp=['search','note'].includes(mode)||Boolean(pending&&['concept','book'].includes(mode));
- if(pending&&!temp&&!confirm(`「${old.title}」還沒交卷（已作答 ${answeredCount(old)} 題）。\n開始新的練習會放棄它，確定嗎？`)){goHome();return}
- session={temp,timed:settings.timed,ids:pool.map(q=>q.id),index:0,answers:{},flags:{...state.flags},times:{},enteredAt:Date.now(),startedAt:Date.now(),mode,title,batch,submitted:false,review:false};saveSession();showView('quizView');startTimer();renderQuestion()}
+function startSession(pool,mode,title,batch,extra={}){const view=document.body.dataset.view,from=['quizView','resultView'].includes(view)?session?.from:view,card=extra.card||(view==='resultView'?session?.card:undefined);leaveSession(true);const old=savedSession(),pending=old&&old.batch,temp=['search','note'].includes(mode)||Boolean(pending&&['concept','book'].includes(mode));
+ if(pending&&!temp&&!confirm(`「${old.title}」還沒交卷（已作答 ${answeredCount(old)} 題）。\n開始新的練習會放棄它，確定嗎？`)){session=null;renderResume();return openView(from||'home')}
+ session={temp,from,timed:settings.timed,ids:pool.map(q=>q.id),index:0,answers:{},flags:{...state.flags},times:{},enteredAt:Date.now(),startedAt:Date.now(),mode,title,batch,submitted:false,review:false,...extra,card,temp:temp||Boolean(extra.temp)};saveSession();showView('quizView');startTimer();renderQuestion()}
 function currentQuestion(){return questions.find(q=>q.id===session.ids[session.index])}function sessionQuestions(){return session.ids.map(id=>questions.find(q=>q.id===id)).filter(Boolean)}
 function commitQuestionTime(){if(!session?.enteredAt)return;const q=currentQuestion();session.times[q.id]=(session.times[q.id]||0)+Math.max(0,Math.round((Date.now()-session.enteredAt)/1000));session.enteredAt=Date.now()}
-function renderQuestion(){const q=currentQuestion();if(!q)return;$('#pauseButton').classList.toggle('hidden',session.review);$('#submitButton').classList.toggle('hidden',session.review);$('#timer').classList.toggle('hidden',session.review);$('#questionTimer').classList.toggle('hidden',session.review);const selected=session.answers[q.id],reveal=session.review||(!session.batch&&Boolean(selected));$('#quizTitle').textContent=session.title;$('#quizSubtitle').textContent=session.review?'逐題檢討':session.batch?'全部寫完再看':'作答後立即核對';$('#questionNumber').textContent=paperLabel(q);$('#questionCard').style.setProperty('--yc',yearColor(q.year));$('#questionStem').textContent=q.stem;$('#specialtyTag').classList.toggle('hidden',!q.specialty);$('#specialtyTag').textContent=q.specialty||'';$('#figureTag').classList.toggle('hidden',!q.figures.length);$('#flagButton').textContent=session.flags[q.id]?'⚑ 已標記':'⚑ 稍後再看';renderQuickLevels(q);$('#noteButton').textContent=state.notes[q.id]?'✎ 已有註記':'✎ 加註記';$('#questionFigures').innerHTML=q.figures.map((src,i)=>`<button class="figure-button" data-src="${escapeHtml(figureUrl(src))}"><img src="${escapeHtml(figureUrl(src))}" alt="第 ${i+1} 張題目附圖"></button>`).join('');$$('.figure-button').forEach(b=>b.onclick=()=>openImage(b.dataset.src));$('#options').innerHTML=Object.entries(q.options).map(([k,v])=>{const c=['option'];if(selected===k)c.push('selected');if(reveal&&q.answer.includes(k))c.push('correct');if(reveal&&selected===k&&!q.answer.includes(k))c.push('wrong');return`<button class="${c.join(' ')}" data-answer="${k}" ${reveal?'disabled':''}><span class="letter">${k}</span><span>${escapeHtml(v)}</span></button>`}).join('');$$('[data-answer]').forEach(b=>b.onclick=()=>selectAnswer(b.dataset.answer));fx.decorateOptions($('#options'));renderFeedback(q,reveal,selected);renderQgrid();$('#prevButton').disabled=session.index===0;$('#nextButton').textContent=session.review?(session.index===session.ids.length-1?'回成績':'下一題 →'):(session.index===session.ids.length-1?(session.batch?'交卷':'完成練習'):selected?'下一題 →':'略過 →');$('#nextButton').classList.toggle('solid',Boolean(session.review||selected));saveSession()}
-function renderQgrid(){const answered=Object.keys(session.answers).length;$('#progressText').textContent=`${answered} / ${session.ids.length}`;$('#qgrid').innerHTML=session.ids.map((id,i)=>`<button class="${qgridClass(id,i)}" data-jump="${i}" aria-label="第 ${i+1} 題">${i+1}</button>`).join('');$$('[data-jump]').forEach(b=>b.onclick=()=>jump(Number(b.dataset.jump)));$('#qnav .legend').innerHTML=(session.batch&&!session.review?[['sig','已答'],['flag','標記'],['hair','未答']]:[['ok','答對'],['no','答錯'],['flag','標記']]).map(([c,l])=>`<span><b style="background:var(--${c})"></b>${l}</span>`).join('');const g=$('#qgrid'),n=g.querySelector('.n');if(n&&g.scrollWidth>g.clientWidth)g.scrollLeft+=n.getBoundingClientRect().left-g.getBoundingClientRect().left-(g.clientWidth-n.offsetWidth)/2}
+function showQnav(on){$('#questionCard').classList.toggle('nav-open',on);$('#qnavToggle').setAttribute('aria-expanded',String(on));if(on)$('#qRight').scrollTop=0}
+function renderQuestion(){const q=currentQuestion();if(!q)return;const selected=session.answers[q.id],pick=selected||session.picks?.[q.id],reveal=Boolean(session.review||(!session.batch&&selected)),asking=Boolean(!session.batch&&!reveal&&pick),last=session.index===session.ids.length-1;
+ $('#pauseButton').classList.toggle('hidden',session.review);$('#timer').classList.toggle('hidden',session.review);$('#questionTimer').classList.toggle('hidden',session.review);$('#quizView').classList.toggle('batch',Boolean(session.batch||session.timed));
+ $('#quizTitle').textContent=session.title;$('#quizSubtitle').textContent=session.review?'逐題檢討':session.batch?'全部寫完再看':'寫一題看一題';
+ $('#questionNumber').textContent=`${q.year}-${q.session} ${q.subject} 第 ${q.number} 題`;$('#questionStem').textContent=q.stem;$('#specialtyTag').classList.toggle('hidden',!q.specialty);$('#specialtyTag').textContent=specName(q.specialty||'');$('#figureTag').classList.toggle('hidden',!q.figures.length);
+ $('#flagButton').textContent=session.flags[q.id]?'已標記，稍後再看':'稍後再看';$('#flagButton').setAttribute('aria-pressed',String(Boolean(session.flags[q.id])));renderQuickLevels(q);$('#noteButton').textContent=state.notes[q.id]?'看註記':'加註記';
+ $('#questionFigures').innerHTML=q.figures.map((src,i)=>`<button class="figure-button" data-src="${escapeHtml(figureUrl(src))}"><img src="${escapeHtml(figureUrl(src))}" alt="第 ${i+1} 張題目附圖"></button>`).join('');$$('.figure-button').forEach(b=>b.onclick=()=>openImage(b.dataset.src));
+ // 手機：解釋直接接在每個選項下面；桌機放右欄
+ const exp=q.explanation&&typeof q.explanation==='object'?q.explanation:null;
+ $('#options').innerHTML='<legend class="sr-only">請選擇答案</legend>'+Object.entries(q.options).map(([k,v])=>{const ok=q.answer.includes(k),c=['option'];if(pick===k)c.push('selected');if(reveal&&ok)c.push('correct');if(reveal&&selected===k&&!ok)c.push('wrong');return`<button class="${c.join(' ')}" data-answer="${k}" aria-pressed="${pick===k}" ${reveal?'disabled':''}><span class="letter">${k}</span><span class="otext">${escapeHtml(v)}</span>${reveal&&!wide.matches&&exp?.[k]?`<em>${mdBold(exp[k])}</em>`:''}</button>`}).join('');
+ $$('[data-answer]').forEach(b=>b.onclick=()=>selectAnswer(b.dataset.answer));fx.decorateOptions($('#options'));$('#questionCard').classList.toggle('revealed',reveal);renderFeedback(q,reveal,selected);renderQgrid();
+ $('#prevButton').disabled=session.index===0;$('#guessButton').classList.toggle('hidden',!asking);$('#sureButton').classList.toggle('hidden',!asking);const nx=$('#nextButton');nx.classList.toggle('hidden',asking);nx.textContent=session.review?(last?'回成績':'下一題'):last?(session.batch?'交卷':'完成練習'):selected?'下一題':'略過';nx.classList.toggle('solid',Boolean(session.review||selected));$('#submitButton').textContent=session.review?'回成績':'交卷看成績';saveSession()}
+function renderQgrid(){const n=session.ids.length;$('#progressText').textContent=`${session.index+1} / ${n}`;$('#qnavToggle').setAttribute('aria-label',`第 ${session.index+1} 題，共 ${n} 題，看全部題號`);
+ $('#qticks').classList.toggle('many',n>40);$('#qticks').innerHTML=n>40?`<i class="d" style="flex:${answeredCount(session)}"></i><i style="flex:${n-answeredCount(session)}"></i>`:session.ids.map((id,i)=>`<i class="${qgridClass(id,i)}"></i>`).join('');
+ $('#qgrid').innerHTML=session.ids.map((id,i)=>`<button class="${qgridClass(id,i)}" data-jump="${i}" aria-label="第 ${i+1} 題">${i+1}</button>`).join('');$$('[data-jump]').forEach(b=>b.onclick=()=>jump(Number(b.dataset.jump)));$('#qnav .legend').innerHTML=(session.batch&&!session.review?[['sig','已答'],['flag','標記']]:[['ok','答對'],['no','答錯'],['flag','標記']]).map(([c,l])=>`<span><b style="background:var(--${c})"></b>${l}</span>`).join('')}
 function qgridClass(id,i){const a=session.answers[id],q=qById(id),shown=a&&(session.review||!session.batch),c=[shown?(isCorrect(q,a)?'ok':'ng'):a?'d':''];if(session.flags[id])c.push('f');if(i===session.index)c.push('n');return c.join(' ').trim()}
-function selectAnswer(letter){if(!session||session.review)return;const q=currentQuestion();if(!q||!(letter in q.options))return;if(!session.batch&&session.answers[q.id])return;/* 詳解已經看到，不能再改答案，否則成績會虛高 */session.answers[q.id]=letter;let first=false;if(!session.batch&&!session.recorded?.[q.id]){session.recorded??={};session.recorded[q.id]=true;first=true;commitQuestionTime();recordAttempt(q,letter,session.times[q.id])}renderQuestion();if(first)fx.playReveal($('#questionCard'),isCorrect(q,letter))}
-function renderFeedback(q,reveal,selected){const el=$('#feedback');if(!reveal){el.classList.add('hidden');return}const correct=isCorrect(q,selected),exp=q.explanation;let details='<p>詳解撰寫中</p>';if(exp&&typeof exp==='object'){const summary=exp.summary?`<div class="summary"><span class="lbl">考點</span><p class="pt"><span class="mk">${mdBold(exp.summary)}</span></p></div>`:'',list=`<ul class="explanation-list">${Object.keys(q.options).map(k=>`<li class="${q.answer.includes(k)?'key':''}"><b>${k}.</b> ${mdBold(exp[k]||'詳解撰寫中')}</li>`).join('')}</ul>`,guideline=exp.guideline?`<p class="guideline"><span class="lbl">依據</span>　${escapeHtml(exp.guideline)}</p>`:'';const ap=exp.approach,approach=ap&&ap.k?`<div class="approach"><span class="lbl">思路</span><dl><dt>關鍵字</dt><dd>${mdBold(ap.k)}</dd><dt>想到</dt><dd>${mdBold(ap.t||'')}</dd><dt>排除</dt><dd>${mdBold(ap.x||'')}</dd></dl></div>`:'';details=approach+summary+list+guideline}const ref=q.fc_ref?formatFcRef(q.fc_ref):'',note=state.notes[q.id]?`<p class="note-copy lv-${noteLevel(q.id)}"><b>我的註記 · ${NOTE_LEVELS.find(l=>l[0]===noteLevel(q.id))[1]}</b><br>${escapeHtml(state.notes[q.id])}</p>`:'';el.innerHTML=`<h2 class="${correct?'correct-copy':'wrong-copy'}">${correct?'答對了':'這題答錯了'}</h2><p>正確答案：<b>${q.answer.join('／')}</b></p>${q.answer_note?`<p><b>官方更正：</b>${escapeHtml(q.answer_note)}</p>`:''}${details}${renderConceptCards(q)}${ref}${note}${renderConceptLinks(q)}`;fx.decorateFeedback(el);el.querySelectorAll('details.card>summary').forEach(x=>x.addEventListener('click',()=>localStorage.setItem('fc-cards-open',x.parentElement.open?'0':'1')));el.classList.remove('hidden')
+function selectAnswer(letter){if(!session||session.review)return;const q=currentQuestion();if(!q||!(letter in q.options))return;
+ if(session.batch){session.answers[q.id]=letter;renderQuestion()}
+ else{if(session.answers[q.id])return;/* 詳解已經看到，不能再改答案，否則成績會虛高 */(session.picks??={})[q.id]=letter;if(!settings.sure)return commitAnswer(false);renderQuestion()}
+ $(`[data-answer="${letter}"]`)?.focus({preventScroll:true})}
+// 寫一題看一題：選好答案後按「我確定」或「用猜的」才對答案。猜對的明天會再考一次
+function commitAnswer(guess){const q=currentQuestion(),letter=session?.picks?.[q?.id];if(!letter||session.batch||session.review||session.answers[q.id])return;delete session.picks[q.id];session.answers[q.id]=letter;if(guess)(session.guess??={})[q.id]=true;commitQuestionTime();recordAttempt(q,letter,session.times[q.id],guess);renderQuestion();$('#qRight').scrollTop=0;fx.playReveal($('#questionCard'),isCorrect(q,letter));
+ if(!wide.matches){const k=$('#keySlot').getBoundingClientRect();if(k.top<70||k.top>innerHeight*.6)scrollTo({top:scrollY+k.top-84,behavior:fx.reducedMotion()?'auto':'smooth'})}$('#nextButton').focus({preventScroll:true})}
+function verdict(q,selected){const ok=isCorrect(q,selected),ans=q.answer.join('、'),g=session.guess?.[q.id],all=q.answer.length===Object.keys(q.options).length;
+ if(all)return['ok','這題送分，每個選項都算對'];if(!selected)return['no',`這題沒有作答，正確答案是 ${ans}`];
+ if(ok)return['ok',(g?(session.review?'猜對了':'猜對了，明天會再考你一次'):'答對了')+(q.answer.length>1?`，${ans} 都算對`:'')];
+ return['no',`你選 ${selected}，正確答案是 ${ans}`]}
+let rtab='exp';
+function fold(id,title,body){return body?`<details class="u-fold" data-fold="${id}"${localStorage.getItem('fc-fold-'+id)==='1'?' open':''}><summary>${title}</summary><div>${body}</div></details>`:''}
+function renderFeedback(q,reveal,selected){const el=$('#feedback'),slot=$('#keySlot');el.classList.toggle('hidden',!reveal);slot.classList.toggle('hidden',!reveal||wide.matches);if(!reveal){slot.innerHTML='';return}
+ const exp=q.explanation&&typeof q.explanation==='object'?q.explanation:null,[c,text]=verdict(q,selected),lv=noteLevel(q.id);
+ const key=`<div class="q-key"><p class="q-verdict ${c}">${text}</p>${exp?.summary?`<p class="q-point"><span class="mk">${mdBold(exp.summary)}</span></p>`:exp?'':'<p>詳解撰寫中</p>'}${q.answer_note?`<p class="q-fix">官方更正：${escapeHtml(q.answer_note)}</p>`:''}${state.notes[q.id]?`<p class="note-copy lv-${lv}"><b>我的註記，${NOTE_LEVELS.find(l=>l[0]===lv)[1]}</b><br>${escapeHtml(state.notes[q.id])}</p>`:''}</div>`;
+ const ap=exp?.approach,think=ap&&ap.k?`<dl class="q-think"><dt>關鍵字</dt><dd>${mdBold(ap.k)}</dd><dt>想到</dt><dd>${mdBold(ap.t||'')}</dd><dt>排除</dt><dd>${mdBold(ap.x||'')}</dd></dl>`:'';
+ const list=exp?`<ul class="q-per">${Object.keys(q.options).map(k=>`<li class="${q.answer.includes(k)?'ok':''}"><b>${k}</b><span>${mdBold(exp[k]||'詳解撰寫中')}</span></li>`).join('')}</ul>`:'';
+ const src=(exp?.guideline?`<p>依據：${escapeHtml(exp.guideline)}</p>`:'')+(q.fc_ref?formatFcRef(q.fc_ref):''),cards=renderConceptCards(q),links=renderConceptLinks(q);
+ if(wide.matches){const tabs=[['exp','詳解',think+list+(src?`<div class="q-src2">${src}</div>`:'')],['card','概念卡',cards],['same','同考點',links]].filter(t=>t[2]),cur=tabs.find(t=>t[0]===rtab)||tabs[0];
+  el.innerHTML=key+(cur?`${tabs.length>1?`<div class="q-tabs">${tabs.map(t=>`<button data-rtab="${t[0]}" aria-pressed="${t===cur}">${t[1]}</button>`).join('')}</div>`:''}<div class="q-tab">${cur[2]}</div>`:'');
+  el.querySelectorAll('[data-rtab]').forEach(b=>b.onclick=()=>{rtab=b.dataset.rtab;renderFeedback(q,reveal,selected);el.querySelector(`[data-rtab="${rtab}"]`)?.focus({preventScroll:true})})}
+ else{slot.innerHTML=key;el.innerHTML=fold('think','解題思路',think)+fold('card','概念卡',cards)+fold('same','同一個考點還考過',links)+fold('src','依據與出處',src);
+  el.querySelectorAll('[data-fold]').forEach(d=>d.addEventListener('toggle',()=>localStorage.setItem('fc-fold-'+d.dataset.fold,d.open?'1':'0')))}
+ fx.decorateFeedback(el);
  // 概念卡還沒載到就先渲染其他部分，載完再重畫一次。載失敗時 conceptData 會是 {}，不會無限重試。
- if(!conceptData&&exp&&typeof exp==='object'&&Array.isArray(exp.concepts)&&exp.concepts.length)loadConcepts().then(()=>renderFeedback(q,reveal,selected))}
+ if(!conceptData&&exp?.concepts?.length)loadConcepts().then(()=>{if(session&&currentQuestion()?.id===q.id)renderFeedback(q,reveal,selected)})}
 // 概念卡：資料早就有（263 張、500 題掛卡），2026-09-04 前一直沒有介面出口。
 function renderConceptCards(q){const exp=q.explanation;if(!exp||typeof exp!=='object')return'';
  const ids=Array.isArray(exp.concepts)?exp.concepts:[];if(!ids.length||!conceptData)return'';
  // 先找該科自己的卡，再退到 _shared 共用池（CD vs UC 這種對照同時被兩科考到，不該複製兩份）
  const pool=conceptData[q.specialty]||{},shared=conceptData._shared||{},cards=ids.map(id=>pool[id]||shared[id]).filter(Boolean);if(!cards.length)return'';
- return`<section class="cards"><span class="lbl">概念卡</span>${cards.map(c=>renderCard(c,cardsOpen())).join('')}</section>`}
-// 概念卡佔詳解約七成高度，預設收合只露標題與問題；上次展開或收合會記住
-function cardsOpen(){return localStorage.getItem('fc-cards-open')==='1'}
+ return`<div class="cards">${cards.map(c=>`<section class="card k-${escapeHtml(c.kind||'definition')}">${cardHead(c)}${cardInner(c)}</section>`).join('')}</div>`}
 // 卡片內文也走 mdBold：卡片和詳解一樣用 **粗體** 標重點（2026-09-06 起共 51 處），
 // 只用 escapeHtml 的話線上會原樣顯示成星號——和先前詳解踩過的是同一個坑。
 // data-col 是屬性值，仍用 escapeHtml，不能讓 <strong> 跑進屬性裡。
-function renderCard(c,open){return`<details class="card k-${escapeHtml(c.kind||'definition')}"${open?' open':''}><summary>${cardHead(c)}</summary>${cardInner(c)}</details>`}
 function cardHead(c){const en=c.en&&c.en!==c.zh?`<em>${escapeHtml(c.en)}</em>`:'';return`<h3>${escapeHtml(c.zh||'')} ${en}</h3>${c.q?`<span class="cq">${escapeHtml(c.q)}</span>`:''}`}
 function cardInner(c){const body=c.body?`<p class="cbody">${mdBold(c.body)}</p>`:'',
  items=Array.isArray(c.items)&&c.items.length?`<ul class="citems">${c.items.map(i=>`<li>${mdBold(i)}</li>`).join('')}</ul>`:'',
@@ -332,45 +375,50 @@ function conceptIndex(){const idx=new Map();
  return idx}
 function cardText(c){return[c.zh,c.en,c.body,c.note,(c.items||[]).join(' '),(c.columns||[]).join(' '),
  (c.rows||[]).flat().join(' ')].join(' ').toLowerCase()}
-const cardFilter={spec:'',q:'',sort:'freq',limit:40};
+const cardFilter={spec:'',group:'',q:'',sort:'freq',limit:40};
+// 只列題數最多的三科，其餘用「等 N 科」帶過
+const cardSpecs=e=>{const n={};e.ids.forEach(id=>{const s=specName(qById(id)?.specialty||'未分類');n[s]=(n[s]||0)+1});const l=Object.keys(n).sort((a,b)=>n[b]-n[a]);return l.slice(0,3).join('、')+(l.length>3?`等 ${l.length} 科`:'')};
 // 每張卡的作答成績：只看每題「最後一次」作答，才反映現在的掌握度而不是歷史累積。
 function cardStat(e,last){let done=0,ok=0;e.ids.forEach(id=>{const a=last.get(id);if(a){done++;if(a.correct)ok++}});
  return{done,n:e.ids.length,ok,rate:done?Math.round(ok/done*100):null}}
 function lastAttempts(){const m=new Map();state.attempts.forEach(a=>m.set(a.id,a));return m}
 const CARD_SORTS=[['freq','最常考'],['weak','我最弱'],['todo','還沒做']];
-function openCards(){loadConcepts().then(()=>{showView('cardsView');renderCardsView();fx.playCards($('#cardsList'))})}
-function renderCardsView(){const idx=conceptIndex(),all=[...idx.values()].filter(e=>e.ids.length);
- // 科別用「有掛這張卡的題目」算，比卡片放在哪個檔案更貼近使用者的心智
+function openCards(){loadConcepts().then(()=>{$('#cardsIndex').classList.remove('hidden');$('#cardDetail').classList.add('hidden');if(history.state?.card)history.pushState({v:'cardsView'},'');showView('cardsView');renderCardsView()})}
+function cardRow(e){const s=e.stat;return`<button class="u-row" data-card="${escapeHtml(e.key)}"><span>${escapeHtml(e.card.zh||e.key)}</span><small>${escapeHtml(cardSpecs(e))}${s.done?`，做過 ${s.done} 題，對 ${s.rate}%`:''}</small><b>${e.ids.length}<i>題</i></b></button>`}
+function renderCardsView(){const idx=conceptIndex(),all=[...idx.values()].filter(e=>e.ids.length),last=lastAttempts(),f=cardFilter;
+ // 科別用「有掛這張卡的題目」算，比卡片放在哪個檔案更貼近使用者的心智；分組看哪一組的題最多
+ all.forEach(e=>{e.stat=cardStat(e,last);const g={};e.ids.forEach(id=>{const k=groupOf(qById(id)?.specialty);g[k]=(g[k]||0)+1});e.group=Object.keys(g).sort((a,b)=>g[b]-g[a])[0]});
  const counts={};all.forEach(e=>e.specs.forEach(s=>counts[s]=(counts[s]||0)+1));
- $('#cardSpecChips').innerHTML=[`<button class="cchip ${cardFilter.spec?'':'on'}" data-spec="">全部<em>${all.length}</em></button>`]
-  .concat(Object.keys(counts).sort().map(s=>`<button class="cchip ${cardFilter.spec===s?'on':''}" data-spec="${escapeHtml(s)}">${escapeHtml(s)}<em>${counts[s]}</em></button>`)).join('');
- $$('#cardSpecChips .cchip').forEach(b=>b.onclick=()=>{cardFilter.spec=b.dataset.spec;cardFilter.limit=40;renderCardsView()});
- $('#cardSorts').innerHTML=CARD_SORTS.map(([v,l])=>`<button class="${cardFilter.sort===v?'on':''}" data-sort="${v}">${l}</button>`).join('');
- $$('#cardSorts button').forEach(b=>b.onclick=()=>{cardFilter.sort=b.dataset.sort;cardFilter.limit=40;renderCardsView()});
- const last=lastAttempts();all.forEach(e=>e.stat=cardStat(e,last));
- const kw=cardFilter.q.trim().toLowerCase(),
-  byName=(a,b)=>String(a.card.zh||'').localeCompare(String(b.card.zh||''),'zh-Hant'),
+ $('#cardSpec').innerHTML=`<option value="">全部科別</option>`+Object.keys(GROUPS).map(g=>`<optgroup label="${g}">${Object.keys(counts).filter(s=>groupOf(s)===g).sort((a,b)=>counts[b]-counts[a]).map(s=>`<option value="${escapeHtml(s)}"${f.spec===s?' selected':''}>${escapeHtml(specName(s))}（${counts[s]}）</option>`).join('')}</optgroup>`).join('');
+ $('#cardSorts').innerHTML=CARD_SORTS.map(([v,l])=>`<button aria-pressed="${f.sort===v}" data-sort="${v}">${l}</button>`).join('');
+ $$('#cardSorts button').forEach(b=>b.onclick=()=>{f.sort=b.dataset.sort;f.limit=40;renderCardsView();$(`[data-sort="${f.sort}"]`).focus({preventScroll:true})});
+ const kw=f.q.trim().toLowerCase(),byName=(a,b)=>String(a.card.zh||'').localeCompare(String(b.card.zh||''),'zh-Hant'),
   // 「我最弱」把還沒做過的排到最後——沒資料不等於弱，混在一起會誤導；
   // 「還沒做」則反過來，優先列出這張卡底下還有題目沒碰過的。
   sorter={freq:(a,b)=>b.ids.length-a.ids.length||byName(a,b),
    weak:(a,b)=>(a.stat.done?0:1)-(b.stat.done?0:1)||(a.stat.rate??101)-(b.stat.rate??101)||b.stat.done-a.stat.done||byName(a,b),
-   todo:(a,b)=>(b.stat.n-b.stat.done)-(a.stat.n-a.stat.done)||b.ids.length-a.ids.length||byName(a,b)}[cardFilter.sort],
-  rows=all.filter(e=>(!cardFilter.spec||e.specs.has(cardFilter.spec))&&(!kw||cardText(e.card).includes(kw))).sort(sorter);
- $('#cardsCount').textContent=`${rows.length} 張${rows.length===all.length?'':` · 共 ${all.length} 張`}`;
- $('#cardsList').innerHTML=rows.length?rows.slice(0,cardFilter.limit).map(e=>{const s=e.stat,
-   score=s.done?`<b class="cscore ${s.rate>=80?'good':s.rate>=60?'mid':'bad'}">${s.rate}%</b><span class="tiny">做過 ${s.done}／${s.n}</span>`
-    :`<span class="tiny">還沒做過這 ${s.n} 題</span>`;
-   return`<details class="card-wrap card k-${escapeHtml(e.card.kind||'definition')}" data-card="${escapeHtml(e.key)}"><summary>${cardHead(e.card)}<span class="card-meta"><span class="tiny">${[...e.specs].map(escapeHtml).join('、')} · 考過 ${e.ids.length} 題</span><span class="card-score">${score}</span></span></summary></details>`}).join('')+(rows.length>cardFilter.limit?`<button class="btn full" id="cardsMore">再顯示 ${Math.min(40,rows.length-cardFilter.limit)} 張（還有 ${rows.length-cardFilter.limit} 張）</button>`:''):'<p class="tiny">沒有符合的概念卡。換個關鍵字或選「全部」。</p>';
- const more=$('#cardsMore');if(more)more.onclick=()=>{cardFilter.limit+=40;renderCardsView()};
- // 內容點開才產生：504 張一次攤開，手機上會有 75 萬 px 高
- const fill=d=>{if(d.dataset.full)return;d.dataset.full='1';const e=idx.get(d.dataset.card);d.insertAdjacentHTML('beforeend',cardInner(e.card)+`<div class="card-foot"><button class="btn solid" data-cardkey="${escapeHtml(e.key)}">練這 ${e.ids.length} 題 →</button></div>`);fx.decorateFeedback(d);d.querySelector('[data-cardkey]').onclick=()=>practiceCard(e)};
- $$('#cardsList details').forEach(d=>d.querySelector('summary').addEventListener('click',()=>fill(d)));
- if(rows.length===1){const d=$('#cardsList details');fill(d);d.open=true}}
-function practiceCard(e){const pool=e.ids.map(qById).filter(Boolean);if(!pool.length)return toast('找不到對應題目');startSession(pool,'concept',`概念卡：${e.card.zh||e.key}`,false)}
-function renderConceptLinks(q){const key=fcKey(q.fc_ref);if(!key)return'';const related=questions.filter(x=>x.id!==q.id&&fcKey(x.fc_ref)===key),years=new Set([q,...related].map(x=>x.year));if(!related.length)return'';const done=new Map(state.attempts.map(a=>[a.id,a]));return`<section class="concept-links"><span class="lbl">這個考點 ${years.size} 年考過 ${related.length+1} 次</span><div class="link">${related.slice(0,8).map(x=>`<div class="lrow"><span class="stem3">${escapeHtml(paperLabel(x))}　${escapeHtml(x.stem)}</span><em>${done.has(x.id)?(done.get(x.id).correct?'你答對了':'曾答錯'):'還沒做過'}</em></div>`).join('')}</div></section>`}
-function formatFcRef(ref){const volume=ref.volume||ref.book||ref['冊別']||'',chapter=ref.chapter||ref['章節']||ref.specialty||'',page=ref.page||ref['頁次']||'';return`<div class="ref"><span class="lbl">FC 原文</span><br><b>${escapeHtml(volume)} · ${escapeHtml(chapter)} · <span class="fc-page" title="長按可複製">p.${escapeHtml(page)}</span></b></div>`}
-function jump(index){commitQuestionTime();session.index=index;session.enteredAt=Date.now();renderQuestion();$('#quizView').scrollIntoView()}function navigate(d){const n=session.index+d;if(n>=0&&n<session.ids.length)jump(n)}
-function nextAction(fromKey){if(session.review){return session.index===session.ids.length-1?showResults():navigate(1)}if(fromKey&&!session.answers[currentQuestion().id])return toast('還沒作答；要略過請按 →');session.index===session.ids.length-1?submitSession():navigate(1)}
+   todo:(a,b)=>(b.stat.n-b.stat.done)-(a.stat.n-a.stat.done)||b.ids.length-a.ids.length||byName(a,b)}[f.sort],
+  rows=all.filter(e=>(!f.spec||e.specs.has(f.spec))&&(!f.group||e.group===f.group)&&(!kw||cardText(e.card).includes(kw))).sort(sorter),flat=f.spec||f.group||kw;
+ $('#cardsCount').textContent=`${rows.length} 個考點`;
+ $('#cardsList').innerHTML=!rows.length?'<p class="u-note">沒有符合的考點。換個關鍵字，或把科別改回全部。</p>'
+  :flat?`${f.group?`<div class="u-sec"><h2>${f.group}</h2><button data-group-all="">看全部分組</button></div>`:''}<div class="x-two">${rows.slice(0,f.limit).map(cardRow).join('')}</div>${rows.length>f.limit?`<button class="btn full" id="cardsMore">再顯示 ${Math.min(40,rows.length-f.limit)} 個，還有 ${rows.length-f.limit} 個</button>`:''}`
+  :`<div class="x-groups">${Object.keys(GROUPS).map(g=>{const l=rows.filter(e=>e.group===g);return l.length?`<section><div class="u-sec"><h2>${g}</h2><button data-group-all="${g}">看全部 ${l.length} 個</button></div>${l.slice(0,9).map(cardRow).join('')}</section>`:''}).join('')}</div>`;
+ const more=$('#cardsMore');if(more)more.onclick=()=>{f.limit+=40;renderCardsView()};
+ $$('[data-group-all]').forEach(b=>b.onclick=()=>{f.group=b.dataset.groupAll;f.limit=40;renderCardsView();scrollTo(0,0)});
+ $$('#cardsList [data-card]').forEach(b=>b.onclick=()=>openCard(b.dataset.card))}
+// 一個考點一頁：左邊筆記，右邊歷屆考過的題
+function openCard(key,back){loadConcepts().then(()=>{const e=conceptIndex().get(key);if(!e)return openCards();
+ const c=e.card,last=lastAttempts(),s=cardStat(e,last),qs=e.ids.map(qById).sort((a,b)=>b.year-a.year||b.session-a.session||a.number-b.number),ys=[...new Set(questions.map(q=>q.year))].sort((a,b)=>b-a),cnt=y=>qs.filter(q=>q.year===y).length;
+ $('#cardDetail').innerHTML=`<button class="u-txt" id="cardBack">回考點列表</button><div class="x-detail"><article class="card k-${escapeHtml(c.kind||'definition')}"><h1>${escapeHtml(c.zh||key)}</h1>${c.en&&c.en!==c.zh?`<p class="x-en">${escapeHtml(c.en)}</p>`:''}<p class="x-meta">${escapeHtml(cardSpecs(e))}，考過 ${qs.length} 題${s.done?`，你做過 ${s.done} 題，對 ${s.rate}%`:''}</p>
+<div class="x-yrs" role="img" aria-label="各年題數：${ys.map(y=>`${y} 年 ${cnt(y)} 題`).join('，')}">${ys.map(y=>`<i class="${cnt(y)?'':'z'}" style="--c:${yearColor(y)}">${y}<b>${cnt(y)||''}</b></i>`).join('')}</div>${c.q?`<p class="x-q">${escapeHtml(c.q)}</p>`:''}${cardInner(c)}</article>
+<section class="x-qs"><div class="u-sec"><h2>考過的 ${qs.length} 題</h2><button id="cardAll">全部練一次</button></div>${qs.map((q,i)=>{const a=last.get(q.id);return`<button class="x-row" data-at="${i}"><small>${q.year}-${q.session} ${q.subject} 第 ${q.number} 題<em class="${a?(a.correct?'ok':'no'):''}">${a?(a.correct?'答對過':'上次答錯'):'沒做過'}</em></small><span>${escapeHtml(q.stem)}</span></button>`}).join('')}</section></div>`;
+ fx.decorateFeedback($('#cardDetail'));$('#cardsIndex').classList.add('hidden');$('#cardDetail').classList.remove('hidden');
+ const title=c.zh||key;$('#cardBack').onclick=openCards;$('#cardAll').onclick=()=>startSession(qs,'concept',title,false,{card:key});$$('#cardDetail [data-at]').forEach(b=>b.onclick=()=>startSession(qs,'concept',title,false,{card:key,index:Number(b.dataset.at),temp:true}));
+ showView('cardsView');if(!back&&history.state?.card!==key)history[history.state?.v==='cardsView'&&!history.state.card?'pushState':'replaceState']({v:'cardsView',card:key},'')})}
+function renderConceptLinks(q){const key=fcKey(q.fc_ref);if(!key)return'';const related=questions.filter(x=>x.id!==q.id&&fcKey(x.fc_ref)===key),years=new Set([q,...related].map(x=>x.year));if(!related.length)return'';const done=new Map(state.attempts.map(a=>[a.id,a]));return`<section class="concept-links"><p class="u-note">這個考點 ${years.size} 年考過 ${related.length+1} 次</p><div class="link">${related.slice(0,8).map(x=>`<div class="lrow"><span class="stem3">${escapeHtml(paperLabel(x))}　${escapeHtml(x.stem)}</span><em>${done.has(x.id)?(done.get(x.id).correct?'你答對了':'曾答錯'):'還沒做過'}</em></div>`).join('')}</div></section>`}
+function formatFcRef(ref){const volume=ref.volume||ref.book||ref['冊別']||'',chapter=ref.chapter||ref['章節']||ref.specialty||'',page=ref.page||ref['頁次']||'';return`<div class="ref">FC 原文：<b>${escapeHtml(volume)} · ${escapeHtml(chapter)} · <span class="fc-page" title="長按可複製">p.${escapeHtml(page)}</span></b></div>`}
+function jump(index){commitQuestionTime();session.index=index;session.enteredAt=Date.now();showQnav(false);renderQuestion();scrollTo(0,0);$('#qLeft').scrollTop=0;$('#qRight').scrollTop=0}function navigate(d){const n=session.index+d;if(n>=0&&n<session.ids.length)jump(n)}
+function nextAction(fromKey){if(session.review){return session.index===session.ids.length-1?showResults():navigate(1)}const id=currentQuestion().id;if(fromKey&&!session.answers[id]){if(!session.batch&&session.picks?.[id])return commitAnswer(false);return toast('還沒作答，要略過請按右鍵')}session.index===session.ids.length-1?submitSession():navigate(1)}
 function toggleFlag(){const id=currentQuestion().id;session.flags[id]=!session.flags[id];state.flags[id]=session.flags[id];if(!state.flags[id])delete state.flags[id];saveState();renderQuestion()}
 // 註記分三級。存成獨立的 noteLevels，不動 notes 的字串格式——舊資料才不會壞。
 const NOTE_LEVELS=[['red','要命','完全不會，考前一定要回來'],['yellow','沒把握','記得但不確定'],['green','小提醒','只是補一句備忘']];
@@ -385,17 +433,17 @@ function saveNote(){const id=currentQuestion().id,text=$('#noteText').value.trim
  if(text)state.notes[id]=text;else delete state.notes[id];state.noteLevels[id]=currentNoteLevel()
  saveState();$('#noteDialog').close();renderQuestion();toast('註記已儲存')}
 function submitSession(){if(!session||session.submitted)return;commitQuestionTime();const pool=sessionQuestions(),unanswered=pool.filter(q=>!session.answers[q.id]).length;if(unanswered&&!confirm(`還有 ${unanswered} 題未作答，確定交卷？\n按「取消」會帶你到第一題沒作答的題目。`))return jump(pool.findIndex(q=>!session.answers[q.id]));if(session.batch)pool.forEach(q=>{if(session.answers[q.id])recordAttempt(q,session.answers[q.id],session.times[q.id]||0)});session.submitted=true;session.elapsed=Math.round((Date.now()-session.startedAt)/1000);stopTimer();const correct=pool.filter(q=>isCorrect(q,session.answers[q.id])).length;if(session.mode==='mock'){state.exams.push({id:crypto.randomUUID(),title:session.title,date:new Date().toISOString(),score:Math.round(correct/pool.length*100),correct,total:pool.length,seconds:session.elapsed});saveState()}saveSession();showResults()}
-function recordAttempt(q,selected,seconds){const a={id:q.id,selected,correct:isCorrect(q,selected),at:new Date().toISOString(),seconds,year:q.year,subject:q.subject,specialty:q.specialty,type:classifyQuestion(q)};state.attempts.push(a);const next=updateSrs(state.srs[q.id],a.correct,localDateKey(),{selected,seconds,at:a.at});if(next)state.srs[q.id]=next;if(!a.correct){state.wrong[q.id]=(state.wrong[q.id]||0)+1;delete state.conquered[q.id]}else if(next?.graduated){state.conquered[q.id]=true;delete state.wrong[q.id]}saveState()}
-function showResults(){if(session.allIds)session.ids=session.allIds;const pool=sessionQuestions(),correct=pool.filter(q=>isCorrect(q,session.answers[q.id])).length,score=Math.round(correct/pool.length*100),blankN=pool.filter(q=>!session.answers[q.id]).length,wrongN=pool.length-correct-blankN;$('#reviewWrongButton').classList.toggle('hidden',correct===pool.length);$('#redoWrongButton').classList.toggle('hidden',correct===pool.length);if(session.mode==='plan'&&pool.every(q=>session.answers[q.id])){state.dailyCompletions[localDateKey()]={completedAt:new Date().toISOString(),total:pool.length};saveState()}fx.rollNumber($('#scoreNumber'),score);$('#scoreArc').style.strokeDashoffset=327-327*score/100;$('#scoreArc').classList.toggle('low',score<60);$('#passStamp').textContent=score>=60?'過 60':'未過';$('#passStamp').classList.toggle('no',score<60);$('#scoreTitle').textContent=session.mode==='plan'?'今天的配額完成 ✓':score>=80?'表現很穩，繼續保持！':score>=60?'已經接近目標，再複習一下。':'先從錯題找出弱點。';$('#scoreSummary').textContent=`答對 ${correct} 題，共 ${pool.length} 題。`;$('#resultStats').innerHTML=`<div class="hc"><b>${correct}</b><small>答對</small></div><div class="hc"><b class="gl" data-t="${wrongN}">${wrongN}</b><small>答錯</small></div><div class="hc"><b>${blankN}</b><small>未答</small></div><div class="hc"><b>${formatTime(session.elapsed||0)}</b><small>用時</small></div>`;$('#specBars').innerHTML=specBars(pool);showView('resultView');fx.playResult($('#resultView'))}
+function recordAttempt(q,selected,seconds,guess){const a={id:q.id,selected,correct:isCorrect(q,selected),at:new Date().toISOString(),seconds,year:q.year,subject:q.subject,specialty:q.specialty,type:classifyQuestion(q),...(guess?{guess:true}:{})};state.attempts.push(a);/* 猜對的當作還不會：明天再考，但不算進錯題 */const next=updateSrs(state.srs[q.id],a.correct&&!guess,localDateKey(),{selected,seconds,at:a.at});if(next)state.srs[q.id]=next;if(!a.correct){state.wrong[q.id]=(state.wrong[q.id]||0)+1;delete state.conquered[q.id]}else if(guess)delete state.conquered[q.id];else if(next?.graduated){state.conquered[q.id]=true;delete state.wrong[q.id]}saveState()}
+function showResults(){if(session.allIds)session.ids=session.allIds;const pool=sessionQuestions(),correct=pool.filter(q=>isCorrect(q,session.answers[q.id])).length,score=Math.round(correct/pool.length*100),blankN=pool.filter(q=>!session.answers[q.id]).length,wrongN=pool.length-correct-blankN;$('#reviewWrongButton').classList.toggle('hidden',correct===pool.length);$('#redoWrongButton').classList.toggle('hidden',correct===pool.length);if(session.mode==='plan'&&pool.every(q=>session.answers[q.id])){state.dailyCompletions[localDateKey()]={completedAt:new Date().toISOString(),total:pool.length};saveState()}fx.rollNumber($('#scoreNumber'),score);$('#scoreArc').style.strokeDashoffset=327-327*score/100;$('#scoreArc').classList.toggle('low',score<60);$('#passStamp').textContent=score>=60?'過 60':'未過';$('#passStamp').classList.toggle('no',score<60);$('#scoreTitle').textContent=session.mode==='plan'?'今天的配額完成 ✓':score>=80?'表現很穩，繼續保持！':score>=60?'已經接近目標，再複習一下。':'先從錯題找出弱點。';{const g=pool.filter(q=>session.guess?.[q.id]&&isCorrect(q,session.answers[q.id])).length;$('#scoreSummary').textContent=`答對 ${correct} 題，共 ${pool.length} 題。${g?`其中 ${g} 題是猜對的，明天會再考一次。`:''}`}$('#resultStats').innerHTML=`<div class="hc"><b>${correct}</b><small>答對</small></div><div class="hc"><b class="gl" data-t="${wrongN}">${wrongN}</b><small>答錯</small></div><div class="hc"><b>${blankN}</b><small>未答</small></div><div class="hc"><b>${formatTime(session.elapsed||0)}</b><small>用時</small></div>`;$('#specBars').innerHTML=specBars(pool);showView('resultView');fx.playResult($('#resultView'))}
 // 各科正確率長條：題數 ≥2 的科別才列，最多 6 列；最弱一科紅筆圈起來
 function specBars(pool){const m=new Map();pool.forEach(q=>{const k=q.specialty||q.subject,v=m.get(k)||{n:0,c:0};v.n++;if(isCorrect(q,session.answers[q.id]))v.c++;m.set(k,v)});const rows=[...m].filter(([,v])=>v.n>=2).map(([k,v])=>[k,Math.round(v.c/v.n*100)]).sort((a,b)=>b[1]-a[1]).slice(0,6);if(rows.length<2)return'';const worst=rows[rows.length-1][1]<rows[0][1]?rows.length-1:-1;return rows.map(([k,r],i)=>`<div class="${i===worst?'worst':''}" style="--w:${Math.max(r,2)}%;--k:${i}"><span>${escapeHtml(k)}${i===worst?fx.RING2:''}</span><i></i><b>${r}%</b></div>`).join('')}
 function missed(){return sessionQuestions().filter(q=>!isCorrect(q,session.answers[q.id]))}
 function redoWrong(){startSession(shuffle(missed()),'wrong','重做錯題',false)}
-function startReview(onlyWrong){session.allIds??=session.ids;session.ids=onlyWrong?missed().map(q=>q.id):session.allIds;session.review=true;session.index=0;session.enteredAt=Date.now();showView('quizView');renderQuestion()}function goHome(){const back=session?.mode==='book';stopTimer();leaveSession();session=null;if(back){$('#booksButton').click();return}renderHome();showView('homeView')}
+function startReview(onlyWrong){session.allIds??=session.ids;session.ids=onlyWrong?missed().map(q=>q.id):session.allIds;session.review=true;session.index=0;session.enteredAt=Date.now();showQnav(false);showView('quizView');renderQuestion()}
 function pauseSession(){if(!session||session.review)return;commitQuestionTime();saveSession();session.pausedAt=Date.now();stopTimer();document.body.classList.add('paused');$('#pauseInfo').textContent=`已作答 ${answeredCount(session)}／${session.ids.length} 題 · 用時 ${$('#timer').textContent}`;$('#pauseDialog').showModal()}
 function unpause(){document.body.classList.remove('paused');if(!session?.pausedAt)return;session.startedAt+=Date.now()-session.pausedAt;session.enteredAt=Date.now();delete session.pausedAt;saveSession();startTimer()}
 function startTimer(){stopTimer();const tick=()=>{if(!session)return;$('#timer').textContent=formatTime(Math.round((Date.now()-session.startedAt)/1000));const qsec=(session.times[currentQuestion().id]||0)+Math.round((Date.now()-session.enteredAt)/1000);const el=$('#questionTimer'),id=currentQuestion().id,open=session.timed&&!session.answers[id];el.textContent=open?(qsec<90?`剩 ${formatTime(90-qsec)}`:`超時 ${formatTime(qsec-90)}`):`本題 ${formatTime(qsec)}`;el.classList.toggle('late',Boolean(open&&qsec>=80));if(open&&qsec>=90&&!session.warned?.[id]){(session.warned??={})[id]=true;toast('本題已達 90 秒')}};tick();timer=setInterval(tick,1000)}function stopTimer(){clearInterval(timer);timer=null}
-function keyboard(e){if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;if(!$('#quizView').classList.contains('hidden')&&!['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)){const key=e.key.toLowerCase();if(['a','b','c','d','e'].includes(key)){e.preventDefault();selectAnswer(key.toUpperCase())}else if(e.key==='ArrowLeft'){e.preventDefault();navigate(-1)}else if(e.key==='ArrowRight'){e.preventDefault();navigate(1)}else if(key==='f'){e.preventDefault();toggleFlag()}else if(e.code==='Space'){e.preventDefault();nextAction(true)}}}
+function keyboard(e){if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;if(!$('#quizView').classList.contains('hidden')&&!['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)){const key=e.key.toLowerCase();if(['a','b','c','d','e'].includes(key)){e.preventDefault();selectAnswer(key.toUpperCase())}else if(e.key==='ArrowLeft'){e.preventDefault();navigate(-1)}else if(e.key==='ArrowRight'){e.preventDefault();navigate(1)}else if(key==='g'){e.preventDefault();commitAnswer(true)}else if(key==='f'){e.preventDefault();toggleFlag()}else if(e.code==='Space'){e.preventDefault();nextAction(true)}}}
 // 搜尋原本只看題幹與選項。詳解全部重寫成 v3 之後，機制、口訣與鑑別點都寫在詳解裡
 // （「whirl sign」「膝胸位」這種字只出現在詳解），不讓它可搜等於把最有用的一層藏起來。
 // 索引只在第一次用到時建，建好就快取；沒有勾選詳解時完全不碰它。
@@ -425,7 +473,7 @@ function renderSearch(){const terms=$('#searchInput').value.trim().toLocaleLower
     snip=hitInStem?'':markSnippet(snippet(r.raw,r.full,miss));
    return`<button class="lrow" data-search-id="${r.q.id}"><span><span class="stem3">${escapeHtml(r.q.stem)}</span>${snip?`<small class="hitsnip">${snip}</small>`:''}</span><em class="mono">${paperLabel(r.q)}</em></button>`}).join('');
  $$('[data-search-id]').forEach(b=>b.onclick=()=>{$('#searchDialog').close();startSession([questions.find(q=>q.id===b.dataset.searchId)],'search','搜尋結果',false)})}
-function renderAnalysis(){const attempts=state.attempts,correct=attempts.filter(a=>a.correct).length,rate=attempts.length?Math.round(correct/attempts.length*100):0,speeds=speedStats(attempts,new Map(questions.map(q=>[q.id,q]))),subjects=subjectStats(attempts),speedRows=speeds.map(x=>`<div class="lrow ${x.slowButAccurate?'needs-speed':''}"><span>${x.label}${x.slowButAccurate?' · 要練速度':''}</span><em class="mono">平均 ${x.average}s　正確率 ${x.rate}%　${x.n} 題</em></div>`).join(''),subjectRows=subjects.length?subjects.map(x=>`<button class="lrow rated" style="--p:${x.rate}%" data-spec-go="${escapeHtml(x.name)}"><span>${escapeHtml(x.name)}</span><em class="mono">平均 ${x.average}s　正確率 ${x.rate}% ›</em></button>`).join(''):'<p class="tiny">完成題目後顯示。</p>';$('#analysisContent').innerHTML=`<div class="heat"><div class="metric"><b>${attempts.length}</b><span>累積作答</span></div><div class="metric"><b>${rate}%</b><span>累積正確率</span></div><div class="metric"><b>${attempts.length?Math.round(attempts.reduce((s,a)=>s+(a.seconds||0),0)/attempts.length):0}s</b><span>平均每題</span></div></div><div class="analysis-card"><span class="lbl">作答速度 · 國考目標每題 90 秒</span><div class="link">${speedRows}</div><p class="tiny">有附圖＝影像；無圖且題幹 ≥ 120 字＝長題幹；其餘＝一般。正確率 ≥ 60% 且平均超過 90 秒會標示要練速度。</p></div><div class="analysis-card"><span class="lbl">單科平均作答時間 · 最弱的先出現</span><div class="link">${subjectRows}</div></div><div class="analysis-card" id="weakCards"><span class="lbl">最弱的概念卡 · 載入中</span></div>${renderExamTrend()}${renderNoteList()}`;showView('analysisView');renderWeakCards();$$('[data-spec-go]').forEach(b=>b.onclick=()=>{const n=b.dataset.specGo,spec=questions.some(q=>q.specialty===n);Object.values(filters).forEach(s=>s.clear());(spec?filters.specialties:filters.subjects).add(n);goHome();toast(`已選好「${n}」，按開始就能練`)});
+function renderAnalysis(){const attempts=state.attempts,correct=attempts.filter(a=>a.correct).length,rate=attempts.length?Math.round(correct/attempts.length*100):0,speeds=speedStats(attempts,new Map(questions.map(q=>[q.id,q]))),subjects=subjectStats(attempts),speedRows=speeds.map(x=>`<div class="lrow ${x.slowButAccurate?'needs-speed':''}"><span>${x.label}${x.slowButAccurate?' · 要練速度':''}</span><em class="mono">平均 ${x.average}s　正確率 ${x.rate}%　${x.n} 題</em></div>`).join(''),subjectRows=subjects.length?subjects.map(x=>`<button class="lrow rated" style="--p:${x.rate}%" data-spec-go="${escapeHtml(x.name)}"><span>${escapeHtml(x.name)}</span><em class="mono">平均 ${x.average}s　正確率 ${x.rate}% ›</em></button>`).join(''):'<p class="tiny">完成題目後顯示。</p>';$('#analysisContent').innerHTML=`<div class="heat"><div class="metric"><b>${attempts.length}</b><span>累積作答</span></div><div class="metric"><b>${rate}%</b><span>累積正確率</span></div><div class="metric"><b>${attempts.length?Math.round(attempts.reduce((s,a)=>s+(a.seconds||0),0)/attempts.length):0}s</b><span>平均每題</span></div></div><div class="analysis-card"><span class="lbl">作答速度 · 國考目標每題 90 秒</span><div class="link">${speedRows}</div><p class="tiny">有附圖＝影像；無圖且題幹 ≥ 120 字＝長題幹；其餘＝一般。正確率 ≥ 60% 且平均超過 90 秒會標示要練速度。</p></div><div class="analysis-card"><span class="lbl">單科平均作答時間 · 最弱的先出現</span><div class="link">${subjectRows}</div></div><div class="analysis-card" id="weakCards"><span class="lbl">最弱的概念卡 · 載入中</span></div>${renderExamTrend()}${renderNoteList()}`;{const b=queueBuckets(state.srs);$('#analysisContent').insertAdjacentHTML('beforeend',`<div class="analysis-card"><span class="lbl">之後要複習的題目</span><div class="heat">${[['today','今天'],['tomorrow','明天'],['3','2 到 3 天'],['7','4 到 7 天'],['21','8 天以後']].map(([k,l])=>`<div class="metric"><b>${b[k]}</b><span>${l}</span></div>`).join('')}</div><p class="tiny">答錯或用猜的，隔天再考；之後答對就拉長到 3、7、21 天。</p></div>`)}showView('analysisView');renderWeakCards();$$('#analysisContent [data-spec-go]').forEach(b=>b.onclick=()=>practiceOnly(b.dataset.specGo));
  $$('[data-note-id]').forEach(b=>b.onclick=()=>{const q=questions.find(x=>x.id===b.dataset.noteId);
   if(q)startSession([q],'note','我的註記',false)})}
 // 註記本來只在答完那一題時才看得到，考前想「把我標過的東西整個看一遍」沒有地方去。
@@ -455,8 +503,8 @@ function renderWeakCards(){const box=$('#weakCards');if(!box)return;
   rows=[...conceptIndex().values()].filter(e=>e.ids.length).map(e=>({e,s:cardStat(e,last)}))
    .filter(x=>x.s.done>=3&&x.s.rate<100).sort((a,b)=>a.s.rate-b.s.rate||b.s.done-a.s.done).slice(0,8);
   box.innerHTML=`<span class="lbl">最弱的概念卡 · 至少做過 3 題才列入</span>`+(rows.length
-   ?`<div class="link">${rows.map(({e,s})=>`<button class="lrow" data-weak="${escapeHtml(e.card.zh||'')}"><span>${escapeHtml(e.card.zh||e.key)}</span><em class="mono">正確率 ${s.rate}%　做過 ${s.done}／${s.n} ›</em></button>`).join('')}</div><p class="tiny">點一列就能讀那張卡，並用「練這 N 題」重做。</p>`
-   :'<p class="tiny">還沒有任何概念卡累積到 3 題作答。</p>');$$('[data-weak]').forEach(b=>b.onclick=()=>{cardFilter.q=b.dataset.weak.toLowerCase();cardFilter.spec='';$('#cardSearch').value=b.dataset.weak;openCards()})})}
+   ?`<div class="link">${rows.map(({e,s})=>`<button class="lrow" data-weak="${escapeHtml(e.key)}"><span>${escapeHtml(e.card.zh||e.key)}</span><em class="mono">正確率 ${s.rate}%　做過 ${s.done}／${s.n} ›</em></button>`).join('')}</div><p class="tiny">點一列就能讀那張卡，也能重做考過的題。</p>`
+   :'<p class="tiny">還沒有任何概念卡累積到 3 題作答。</p>');$$('[data-weak]').forEach(b=>b.onclick=()=>openCard(b.dataset.weak))})}
 function openImage(src){$('#largeImage').src=src;$('#imageDialog').showModal()}
 function registerServiceWorker(){if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})}
 async function initFirebase(){ $('#firebaseNotice').textContent=firebaseEnabled?'用 Google 或 Apple 登入，主題與進度會跨裝置同步。':'Firebase 尚未設定，目前使用訪客模式。';if(!firebaseEnabled){['#googleButton','#appleButton'].forEach(k=>{const b=$(k);if(b)b.disabled=true});return}try{const [{initializeApp},{getAuth,onAuthStateChanged,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut:fbSignOut},{getFirestore,doc,runTransaction,deleteField}]=await Promise.all([import('https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js')]);const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);firebase={auth,db,doc,runTransaction,deleteField,GoogleAuthProvider,OAuthProvider,signInWithPopup,signInWithRedirect,fbSignOut};onAuthStateChanged(auth,handleUser);getRedirectResult(auth).catch(()=>{})}catch(e){$('#authMessage').textContent='Firebase 初始化失敗：'+(e&&(e.code||e.message)||'未知錯誤');console.error('[firebase init]',e)}}
@@ -513,7 +561,7 @@ async function syncToCloud(){
   // 交易途中可能又答了題：以出發時的樣子為 base，把途中的變更疊上去
   if(stateRev===rev)state=merged;else{state=mergeStates(state,merged,baseOf(start));again=4000}
   storeState();try{localStorage.setItem(BASE_KEY,JSON.stringify({uid,base:baseOf(merged)}))}catch{localStorage.removeItem(BASE_KEY)}
-  followExam();if(cloudReady!==uid){cloudReady=uid;setTheme(state.theme,false);renderHome()}
+  followExam();if(cloudReady!==uid){cloudReady=uid;setTheme(state.theme,false);renderHome();if(document.body.dataset.view==='practiceView')openPractice()}
   syncWarned=false}
  catch(e){console.warn('sync',e);if(!syncWarned)toast('雲端同步失敗，紀錄先存在這台，稍後再試');syncWarned=true;again=30000}
  finally{cloudBusy=false;if(again)queueSync(again)}}

@@ -16,20 +16,14 @@
 .ui .feedback{border-left:0;background:transparent;padding:18px 0 0;border-top:3px double var(--rule);display:grid;gap:14px}
 .ui .feedback>*{margin:0;min-width:0}
 .ui .feedback h2{justify-self:start;font-family:var(--hserif);font-size:19px;letter-spacing:.08em;border:2px solid currentColor;padding:1px 12px;border-radius:3px;transform:rotate(-3deg)}
-.ui .summary{background:transparent;color:var(--ink);padding:0;font-family:var(--hserif);font-size:17px;line-height:1.8}
-.ui .summary .lbl{color:var(--sig);opacity:1}
-.ui .summary .pt{margin:2px 0 0}
+
 .ui .mk{background:linear-gradient(transparent 58%,var(--mark) 58%) no-repeat 0 0/100% 100%;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.ui .explanation-list li{font-size:15px;line-height:1.85;padding:10px 0}
-.ui .explanation-list li.key{border-left:0;padding-left:0;color:var(--ink)}
-.ui .explanation-list li b{font-family:var(--hserif)}
-.ui .guideline{font-size:14px;color:var(--ink2)}
+
 @media (min-width:760px){
-  .ui .summary,.ui .explanation-list,.ui .cards{display:grid;grid-template-columns:64px 1fr;column-gap:16px}
-  .ui .summary>.lbl,.ui .cards>.lbl{grid-row:1/99;text-align:right;padding-right:12px;border-right:1px solid var(--hair);padding-top:6px}
-  .ui .summary br{display:none}
-  .ui .explanation-list::before{content:"逐項";grid-row:1/99;text-align:right;padding:12px 12px 0 0;border-right:1px solid var(--hair);font-size:11px;letter-spacing:.12em;color:var(--sig)}
-  .ui .cards>.card{grid-column:2}
+  .ui .cards{display:grid;grid-template-columns:64px 1fr;column-gap:16px}
+  .ui .cards>.lbl{grid-row:1/99;text-align:right;padding-right:12px;border-right:1px solid var(--hair);padding-top:6px}
+
+.ui .cards>.card{grid-column:2}
 }
 
 /* ── 概念卡：雙線講義框 ── */
@@ -88,11 +82,9 @@
 
 /* ── 首頁開場：數字計數、心電圖畫線、標題墨水顯影 ── */
 .ui .hero-title{font-family:var(--hserif)}
-.hero-wave path{stroke-dasharray:1400}
-.fx-go .hero-wave path{animation:fx-ecg 2.4s cubic-bezier(.4,0,.2,1) both}
+
 .fx-go .hero-title{animation:fx-ink .9s var(--ease) .5s both}
-.fx-go .hero-kicker,.fx-go .hero-sub{animation:fx-rise .6s var(--ease) both}
-.fx-go .hero-sub{animation-delay:1.1s}
+
 @keyframes fx-ecg{from{stroke-dashoffset:1400}}
 @keyframes fx-ink{from{opacity:0;filter:blur(12px);transform:scale(1.06)}60%{filter:blur(1px)}}
 
@@ -133,7 +125,7 @@
 @keyframes fx-gB{0%,100%{opacity:0}30%{opacity:.9;transform:translate(3px,0);clip-path:inset(30% 0 20% 0)}70%{opacity:.9;transform:translate(-2px,1px);clip-path:inset(0 0 70% 0)}}
 
 /* ── 概念卡瀏覽頁：卡片進場像發牌 ── */
-.fx-go .card-wrap:nth-child(-n+24){animation:fx-deal .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--k,0)*45ms)}
+
 @keyframes fx-deal{from{opacity:0;transform:translateY(14px) rotate(-.8deg)}}
 
 /* 音效開關 */
@@ -144,25 +136,11 @@
 }
 
 /* 概念卡自測：封面蓋住卡片，點擊後沿上緣翻起 */
-.card-wrap.selftest{position:relative;perspective:1200px}
-.card-wrap.selftest:not(.open) .card-body{max-height:0;overflow:hidden}
-.card-face{min-width:0}
-.card-cover{display:flex;flex-direction:column;gap:10px;width:100%;min-height:150px;padding:22px 20px;text-align:left;cursor:pointer;border:0;border-bottom:1px solid var(--hair);background:var(--paper);color:var(--ink);font:inherit;transform-origin:top center;backface-visibility:hidden}
-.card-cover b{font-size:17px;line-height:1.55}
-.card-cover:hover b{text-decoration:underline;text-decoration-color:var(--hair)}
-.card-wrap.open .card-cover{animation:fx-flipup .45s cubic-bezier(.4,0,.2,1) forwards}
-.card-wrap.open .card-body{animation:fx-reveal .45s .15s both}
+
 @keyframes fx-flipup{to{transform:rotateX(90deg);opacity:0;min-height:0;height:0;padding:0;border:0}}
 @keyframes fx-reveal{from{opacity:0;transform:translateY(-8px)}}
-#cardQuiz[aria-pressed=true]{background:var(--rule);color:var(--paper);border-color:var(--rule)}
-@media(prefers-reduced-motion:reduce){.card-wrap.open .card-cover{animation:none;display:none}.card-wrap.open .card-body{animation:none}}
 
 /* 解題思路：關鍵字 → 想到 → 排除（B2，2026-11-25） */
-.approach{display:grid;gap:6px}
-.approach dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:15px;line-height:1.75}
-.approach dt{font-weight:700;color:var(--sig);white-space:nowrap}
-.approach dd{margin:0;color:var(--ink)}
-@media (min-width:760px){.ui .approach{grid-template-columns:64px 1fr;column-gap:16px}.ui .approach>.lbl{text-align:right;padding-right:12px;border-right:1px solid var(--hair);padding-top:4px}}
 
 /* 排版層次 B 雜誌式（2026-12-11 Ethan 選定） */
 .ui .card h3{font-size:25px;line-height:1.35;font-weight:900;margin-bottom:16px}
@@ -194,7 +172,7 @@ button.lrow{width:100%;color:inherit}
 .resume .btn{white-space:nowrap}
 .resume i{height:4px;border-radius:4px;background:linear-gradient(var(--sig),var(--sig)) no-repeat 0 0/var(--w) 100%,var(--hair)}
 body.paused .quiz{visibility:hidden}
-.tabbar,.startbar{display:none}
+.tabbar{display:none}
 @media (max-width:900px){
   .appbar .wide{display:none}
   .switch{position:relative}
@@ -203,37 +181,32 @@ body.paused .quiz{visibility:hidden}
   .tabbar button{display:grid;justify-items:center;align-content:center;gap:3px;height:58px;border:0;background:none;color:var(--muted);font-size:11.5px;font-weight:700;line-height:1.2}
   .tabbar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
   .tabbar button.on{color:var(--sig);box-shadow:inset 0 2px var(--sig)}
-  body[data-view=homeView] .startbar.show{display:flex}
-  .startbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:44;gap:12px;align-items:center;padding:9px 14px;background:var(--panel);border-top:1px solid var(--hair)}
-  .startbar-info{flex:1;border:0;background:none;text-align:left;display:grid;line-height:1.35;padding:0;font-size:14px}
-  .startbar-info small{font-size:12px;color:var(--sig);text-decoration:underline}
-  .startbar .go{min-width:150px}.startbar .go:disabled{opacity:.4}
-  .ui .chip,.ui .cchip{min-height:40px;font-size:14px}.ui .pill{min-height:38px;font-size:13px}.ui .act{min-height:36px;font-size:13px}
-  .ui .segs button,.ui .btn{min-height:42px}.ui .qnav-toggle{display:none}
+
+.ui .chip{min-height:40px;font-size:14px}.ui .pill{min-height:38px;font-size:13px}.ui .act{min-height:36px;font-size:13px}
+  .ui .segs button,.ui .btn{min-height:42px}
   .toast{bottom:calc(130px + env(safe-area-inset-bottom,0px));white-space:nowrap}
   .ui .bk-tocbtn{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
   /* 作答時收起所有導覽，把畫面還給題目 */
   body.quizzing .switch,body.quizzing .appbar,body.quizzing .tabbar{display:none}
   body.quizzing .app{padding-bottom:0}
   body.quizzing .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-  .quizbar{position:sticky;top:0;z-index:6;padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
-  .quizbar .who{flex:1 1 0;min-width:0;max-width:none!important}.quizbar .who b,.quizbar .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ui .qnav{position:static;flex-direction:row;align-items:center;gap:12px;padding:8px 14px!important}
-  .ui .qnav-head{flex:none}.ui .qnav-head .lbl{display:none}.ui .progress-number{font-size:15px}
+
+.ui .qnav{position:static;flex-direction:row;align-items:center;gap:12px;padding:8px 14px!important}
+  
   .ui .qnav .qgrid,.ui .qnav.collapsed #qgrid{display:flex;flex:1}
   .ui .qgrid button{flex-basis:38px;height:38px;font-size:12px}
   .ui .tag{font-size:12.5px;min-height:34px;display:inline-flex;align-items:center}.ui .tag.hidden{display:none!important}
 }
 @media (max-width:560px){
   #questionCard .qbar{margin:0 -16px -16px;padding-left:16px;padding-right:16px}
-  .quizbar #timer,.quizbar #pauseButton span{display:none}
+  
   .resume>div{flex:1 1 100%}.resume .btn{flex:1}
   #resultView .qbar .sp{display:none}#resultView .qbar .btn{flex:1 1 40%}
-  .hero-band{flex-direction:row;flex-wrap:nowrap;align-items:flex-end;justify-content:space-between;padding:18px 16px 12px;gap:10px}
-  .ui .hero-title{font-size:42px}.hero-kicker{letter-spacing:.08em;font-size:11px}.hero-sub{font-size:14.5px;margin-top:10px}
-  .hero-days{text-align:right}.hero-num{font-size:44px}
+  
+  .ui .hero-title{font-size:42px}
+  
   #resultStats{grid-template-columns:repeat(4,1fr)}
-  .hero-stats{grid-template-columns:repeat(4,1fr)}.hero-stats>div{padding:10px}.hero-stats small{display:none}.hero-stats b{font-size:20px}.hero-stats .lbl{letter-spacing:0}
+  
 }
-body.bk-printing .tabbar,body.bk-printing .startbar{display:none!important}
-@media print{.tabbar,.startbar{display:none!important}}
+body.bk-printing .tabbar{display:none!important}
+@media print{.tabbar{display:none!important}}

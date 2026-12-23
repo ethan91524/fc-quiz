@@ -16,3 +16,20 @@ export function speedStats(attempts,qmap){const g={image:{n:0,c:0,s:0},long:{n:0
 export function subjectStats(attempts){const g={};(attempts||[]).forEach(a=>{const k=a.specialty||a.subject||'尚未分類';g[k]??={n:0,c:0,s:0};g[k].n++;g[k].c+=a.correct?1:0;g[k].s+=Number(a.seconds)||0});return Object.entries(g).map(([name,x])=>({name,n:x.n,rate:Math.round(x.c/x.n*100),average:Math.round(x.s/x.n)})).sort((a,b)=>a.rate-b.rate||b.n-a.n)}
 export function buildDailyPlan({questions,attempts,srs,examDate,today=localDateKey()}){const seen=new Set((attempts||[]).map(a=>a.id)),unseen=questions.filter(q=>!seen.has(q.id)),remainingDays=Math.max(1,daysBetween(examDate,today)),daily=Math.min(80,Math.max(10,Math.ceil(unseen.length/remainingDays))),reviewIds=dueIds(srs,today),slots=Math.max(0,daily-reviewIds.length),stats=subjectStats(attempts),attack=Math.ceil(slots*.6);return{today,examDate,remainingDays,unseen:unseen.length,daily,total:reviewIds.length+slots,review:reviewIds.length,reviewIds,attack,maintain:slots-attack,weak:stats[0]?.name||'尚未有作答資料',strong:stats.at(-1)?.name||'綜合科目'}}
 export function fcKey(ref){return ref?JSON.stringify([ref.volume||ref.book||ref['冊別']||'',ref.chapter||ref['章節']||ref.specialty||'',ref.page||ref['頁次']||'']):null}
+// 每科做過幾題（不重複）與正確率（含重做，和分析頁同一種算法）
+export function specialtyProgress(questions,attempts){const g=new Map(),spec=new Map(),seen=new Set();for(const q of questions){const k=q.specialty||'未分類';spec.set(q.id,k);if(!g.has(k))g.set(k,{name:k,total:0,done:0,n:0,c:0});g.get(k).total++}
+ for(const a of attempts||[]){const x=g.get(spec.get(a.id));if(!x)continue;x.n++;if(a.correct)x.c++;if(!seen.has(a.id)){seen.add(a.id);x.done++}}
+ return[...g.values()].map(x=>({...x,rate:x.n?Math.round(x.c/x.n*100):null}))}
+export const WEAK_MIN=20;
+export function weakest(progress){return progress.filter(x=>x.done>=WEAK_MIN&&x.rate<100).sort((a,b)=>a.rate-b.rate||b.done-a.done)}
+// 依可用時間排今天的內容：先複習到期的，再補最弱一科，剩下給沒做過的新題。每題以 90 秒估。
+// 某一類不夠就讓給其他類，所以題庫還有題時一定排得滿。
+export function buildTimedPlan({questions,attempts,srs,minutes,today=localDateKey()}){
+ const total=Math.round(minutes*60/SPEED_TARGET),last=new Map();for(const a of attempts||[])last.set(a.id,a);
+ const known=new Set(questions.map(q=>q.id)),due=dueIds(srs,today).filter(id=>known.has(id)).sort((a,b)=>srs[a].due<srs[b].due?-1:srs[a].due>srs[b].due?1:0),dueSet=new Set(due);
+ const w=weakest(specialtyProgress(questions,attempts))[0]||null,rest=questions.filter(q=>!dueSet.has(q.id));
+ const inWeak=w?rest.filter(q=>(q.specialty||'未分類')===w.name):[];
+ const pools={review:due,weak:[...inWeak.filter(q=>!last.has(q.id)),...inWeak.filter(q=>last.has(q.id)&&!last.get(q.id).correct)].map(q=>q.id),fresh:rest.filter(q=>!last.has(q.id)&&(!w||(q.specialty||'未分類')!==w.name)).map(q=>q.id)};
+ const n={review:Math.min(due.length,Math.ceil(total*.55))};n.weak=Math.min(pools.weak.length,Math.ceil((total-n.review)*.6));n.fresh=Math.min(pools.fresh.length,total-n.review-n.weak);
+ for(const k of['review','weak'])n[k]+=Math.min(pools[k].length-n[k],total-n.review-n.weak-n.fresh);
+ return{minutes,counts:n,pools,weak:w,total:n.review+n.weak+n.fresh}}

@@ -16,15 +16,15 @@ const clean = v => JSON.parse(JSON.stringify(v));
 // 一筆作答 150 位元組 → 約 30：年度、科別、題型都查得到，不必每筆重存。
 // 題庫查不到、或有任何欄位還原不了的，照原樣存物件。
 export function packAttempt(a, qById) {
-  const s = [a.id, a.selected, a.correct ? 1 : 0, Date.parse(a.at).toString(36), a.seconds].join('|');
+  const s = [a.id, a.selected, a.correct ? 1 : 0, Date.parse(a.at).toString(36), a.seconds, ...(a.guess ? ['g'] : [])].join('|');
   const b = qById(a.id) && unpackAttempt(s, qById);
-  return b && ['id', 'selected', 'correct', 'at', 'seconds'].every(k => a[k] === b[k]) ? s : clean(a);
+  return b && ['id', 'selected', 'correct', 'at', 'seconds', 'guess'].every(k => a[k] === b[k]) ? s : clean(a);
 }
 export function unpackAttempt(s, qById, typeOf) {
   if (typeof s !== 'string') return s;
-  const [id, selected, ok, at, seconds] = s.split('|'), q = qById(id) || {};
+  const [id, selected, ok, at, seconds, g] = s.split('|'), q = qById(id) || {};
   const time = new Date(parseInt(at, 36));
-  return { id, selected, correct: ok === '1', at: isNaN(time) ? '' : time.toISOString(), seconds: Number(seconds), year: q.year, subject: q.subject, specialty: q.specialty, ...(typeOf && q.id ? { type: typeOf(q) } : {}) };
+  return { id, selected, correct: ok === '1', at: isNaN(time) ? '' : time.toISOString(), seconds: Number(seconds), year: q.year, subject: q.subject, specialty: q.specialty, ...(typeOf && q.id ? { type: typeOf(q) } : {}), ...(g === 'g' ? { guess: true } : {}) };
 }
 
 const packSrs = r => {
